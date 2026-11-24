@@ -174,7 +174,7 @@ public static class AlarmBellAndHelpTests
         foreach (var page in help.Pages)
         {
             Assert.True(page.Purpose.Length <= 100, $"{page.Page} purpose is {page.Purpose.Length} characters");
-            Assert.True(page.BeforeYouStart.Count <= 2, $"{page.Page} has at most 2 Before you start lines");
+            Assert.True(page.BeforeYouStartFromReminder || page.BeforeYouStart.Count <= 2, $"{page.Page} has at most 2 Before you start lines (the reminder sets its own)");
 
             foreach (var line in page.BeforeYouStart.Concat(page.Steps).Concat(page.Callouts.Select(c => c.Text))
                          .Concat(page.Troubleshooting.SelectMany(t => new[] { t.Problem, t.Fix })))

@@ -49,6 +49,11 @@ public partial class MainWindow : Window
 
         switch (key)
         {
+            // The setup guide is on top of everything: Esc closes it first (same as Got it).
+            case Key.Escape when help.IsGuideOpen:
+                help.CloseGuide();
+                e.Handled = true;
+                break;
             case Key.F1:
                 viewModel.ToggleHelp();
                 e.Handled = true;
@@ -78,13 +83,13 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Whether a right-click on <paramref name="source"/> captures: only while the Measurement page is on screen and
-    /// measuring, never inside Help (the drawer or its enlarged picture).
+    /// measuring, never inside Help (the drawer or its enlarged picture) or while the Reminder is open.
     /// </summary>
     /// <param name="requireActive">False in tests, whose windows are never activated.</param>
     public bool RightClickCaptures(object? source, bool requireActive = true) =>
         (IsActive || !requireActive) && IsEnabled && WindowState != WindowState.Minimized
         && viewModel.IsMeasurementPageActive && viewModel.Measurement.IsMeasurementModeActive
-        && !HelpOverlay.Contains(source);
+        && !HelpOverlay.Contains(source) && !viewModel.Help.IsGuideOpen;
 
     private void OnMeasurementMouseDown(object sender, MouseButtonEventArgs e)
     {

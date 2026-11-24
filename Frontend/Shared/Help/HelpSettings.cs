@@ -29,9 +29,42 @@ public sealed class HelpSettings
     /// </summary>
     public List<HelpItem> Controls { get; init; } = [];
 
+    /// <summary>
+    /// The "Reminder": the setup steps shown once at the first start, and again from Show reminder in Help. Its step
+    /// summaries are also the Before you start lines of a page with <see cref="HelpPage.BeforeYouStartFromReminder"/>,
+    /// so the popup and Help can't drift apart. Optional (none: no popup and no link).
+    /// </summary>
+    public HelpGuide? Reminder { get; init; }
+
     public static HelpSettings Load(string baseDirectory)
     {
         var settings = YamlSettings.Load<HelpSettings>(baseDirectory, File);
+
+        if (settings.Reminder is { } guide)
+        {
+            if (string.IsNullOrWhiteSpace(guide.Title))
+            {
+                throw YamlSettings.Invalid(File, "reminder.title", "a title is required.");
+            }
+
+            if (guide.Steps.Count == 0)
+            {
+                throw YamlSettings.Invalid(File, "reminder.steps", "list at least one step.");
+            }
+
+            for (var s = 0; s < guide.Steps.Count; s++)
+            {
+                if (string.IsNullOrWhiteSpace(guide.Steps[s].Title))
+                {
+                    throw YamlSettings.Invalid(File, $"reminder.steps[{s}].title", "each step needs a title.");
+                }
+
+                if (string.IsNullOrWhiteSpace(guide.Steps[s].Summary))
+                {
+                    throw YamlSettings.Invalid(File, $"reminder.steps[{s}].summary", "each step needs a summary (its line in Help).");
+                }
+            }
+        }
 
         for (var i = 0; i < settings.Pages.Count; i++)
         {
@@ -46,6 +79,22 @@ public sealed class HelpSettings
             if (settings.Pages.Take(i).Any(p => p.Page == page.Page))
             {
                 throw YamlSettings.Invalid(File, $"{key}.page", $"'{page.Page}' is listed twice.");
+            }
+
+            if (page.BeforeYouStartFromReminder)
+            {
+                if (page.BeforeYouStart.Count > 0)
+                {
+                    throw YamlSettings.Invalid(File, $"{key}.beforeYouStart",
+                        "leave it out when beforeYouStartFromReminder is true (the lines come from the reminder).");
+                }
+
+                if (settings.Reminder is not { } reminder)
+                {
+                    throw YamlSettings.Invalid(File, $"{key}.beforeYouStartFromReminder", "there is no reminder to take the lines from.");
+                }
+
+                page.BeforeYouStart.AddRange(reminder.Steps.Select(step => step.Summary));
             }
 
             if (page.Steps.Count == 0)
@@ -121,10 +170,20 @@ public sealed class HelpSettings
         /// <summary>1. One line: what the page is for.</summary>
         public required string Purpose { get; init; }
 
-        /// <summary>2. What must be done first; shown in a Note callout. Optional.</summary>
+        /// <summary>2. What must be done first; shown in a Note callout. Optional. **bold** marks names on screen.</summary>
         public List<string> BeforeYouStart { get; init; } = [];
 
+        /// <summary>
+        /// Before you start shows the reminder's step summaries (numbered, filled in by <see cref="Load"/>) and a Show
+        /// reminder link, instead of its own lines.
+        /// </summary>
+        public bool BeforeYouStartFromReminder { get; init; }
+
         public bool HasBeforeYouStart => BeforeYouStart.Count > 0;
+
+        /// <summary>Before you start with the mark in front of each line: 1. 2. 3. for reminder steps, otherwise •.</summary>
+        public IReadOnlyList<MarkedLine> BeforeYouStartLines =>
+            BeforeYouStart.Select((text, i) => new MarkedLine(BeforeYouStartFromReminder ? $"{i + 1}." : "•", text)).ToList();
 
         /// <summary>3. Screenshot of the page, relative to the app folder (e.g. Help/Images/measurement.png). Optional.</summary>
         public string? Image { get; init; }
@@ -165,6 +224,40 @@ public sealed class HelpSettings
     }
 
     public sealed record NumberedStep(int Number, string Text);
+
+    public sealed record MarkedLine(string Mark, string Text);
+
+    /// <summary>The "Reminder" setup steps. In the texts, **bold** marks the names to look for on screen.</summary>
+    public sealed class HelpGuide
+    {
+        public required string Title { get; init; }
+
+        /// <summary>One line under the title. Optional.</summary>
+        public string Intro { get; init; } = "";
+
+        public required List<HelpGuideStep> Steps { get; init; }
+
+        /// <summary>Line after the steps ("That's it!"). Optional.</summary>
+        public string Done { get; init; } = "";
+
+        /// <summary>Small italic hint at the end ("Having trouble? …"). Optional.</summary>
+        public string Trouble { get; init; } = "";
+
+        /// <summary>Steps with their numbers, for the numbered cards.</summary>
+        public IReadOnlyList<NumberedGuideStep> NumberedSteps => Steps.Select((step, i) => new NumberedGuideStep(i + 1, step.Title, step.Text)).ToList();
+    }
+
+    public sealed class HelpGuideStep
+    {
+        public required string Title { get; init; }
+
+        public string Text { get; init; } = "";
+
+        /// <summary>One line for Help's Before you start (a page with beforeYouStartFromReminder).</summary>
+        public string Summary { get; init; } = "";
+    }
+
+    public sealed record NumberedGuideStep(int Number, string Title, string Text);
 
     public sealed class HelpMarker
     {

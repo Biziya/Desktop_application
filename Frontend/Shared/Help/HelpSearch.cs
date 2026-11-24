@@ -85,7 +85,7 @@ public static class HelpSearch
 
         foreach (var line in page.BeforeYouStart)
         {
-            yield return (HelpSections.BeforeYouStart, line);
+            yield return (HelpSections.BeforeYouStart, BoldMarkup.Plain(line));
         }
 
         foreach (var step in page.Steps)

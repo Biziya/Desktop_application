@@ -12,6 +12,8 @@
     <sys:String x:Key="HelpTextHelp">Open or close help for this page (F1)</sys:String>
     <sys:String x:Key="HelpTextConnection">Online: connected to the server. Offline: data is saved on this laptop only.</sys:String>
     <sys:String x:Key="HelpTextDismiss">Dismiss</sys:String>
+    <sys:String x:Key="HelpTextGotIt">Close the reminder. Show reminder, in Help on Core Information, shows it again.</sys:String>
+    <sys:String x:Key="HelpTextShowReminder">Show the startup reminder again</sys:String>
 
     <!-- Core Information -->
     <sys:String x:Key="HelpTextDrillhole">The drillhole you are measuring</sys:String>

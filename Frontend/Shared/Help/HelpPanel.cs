@@ -22,6 +22,7 @@ public sealed class HelpPanel : ObservableObject
     private IReadOnlyList<HelpSearchResult> searchResults = [];
     private string activeSection = HelpSections.BeforeYouStart;
     private HelpSettings.HelpPage? lightboxPage;
+    private bool isGuideOpen;
 
     /// <param name="settings">help.yaml; null (tests) opens an empty panel.</param>
     /// <param name="ui">Where the drawer width is remembered; null keeps it for this run only.</param>
@@ -50,6 +51,64 @@ public sealed class HelpPanel : ObservableObject
         });
         OpenLightboxCommand = new RelayCommand(p => LightboxPage = p as HelpSettings.HelpPage ?? Page);
         CloseLightboxCommand = new RelayCommand(_ => LightboxPage = null);
+        OpenGuideCommand = new RelayCommand(_ => OpenGuide(), _ => HasGuide);
+        CloseGuideCommand = new RelayCommand(_ => CloseGuide());
+    }
+
+    // ── Reminder ─────────────────────────────────────────────────────────────────────────────────────────────────
+    // The Reminder: setup steps over the window, once at the first start, and again from Show reminder in Help.
+
+    /// <summary>help.yaml's reminder; null: no reminder (and no Show reminder link in Help).</summary>
+    public HelpSettings.HelpGuide? Guide => settings?.Reminder;
+
+    public bool HasGuide => Guide is not null;
+
+    public bool IsGuideOpen
+    {
+        get => isGuideOpen;
+        private set => Set(ref isGuideOpen, value);
+    }
+
+    /// <summary>Show reminder in Help: closes Help and shows the Reminder.</summary>
+    public RelayCommand OpenGuideCommand { get; }
+
+    /// <summary>"Got it" (and Esc): closes the guide; it no longer opens by itself.</summary>
+    public RelayCommand CloseGuideCommand { get; }
+
+    public void OpenGuide()
+    {
+        if (!HasGuide)
+        {
+            return;
+        }
+
+        Close();
+        IsGuideOpen = true;
+    }
+
+    /// <summary>At start-up: shows the guide unless it was closed before (on this Windows account).</summary>
+    public void OpenGuideIfNotSeen()
+    {
+        if (!ui.BeforeYouStartSeen)
+        {
+            OpenGuide();
+        }
+    }
+
+    public void CloseGuide()
+    {
+        if (!IsGuideOpen)
+        {
+            return;
+        }
+
+        IsGuideOpen = false;
+
+        if (!ui.BeforeYouStartSeen)
+        {
+            ui.BeforeYouStartSeen = true;
+            ui.Save();
+        }
     }
 
     /// <summary>Raised to scroll the drawer to a section ("" = the top); <see cref="HelpSections"/> names them.</summary>

@@ -150,5 +150,8 @@
 
         <!-- Help: a drawer that slides in from the right over everything (backdrop, drawer, lightbox). -->
         <help:HelpDrawer x:Name="HelpOverlay" Grid.ColumnSpan="2" Panel.ZIndex="10" DataContext="{Binding Help}"/>
+
+        <!-- Reminder: the setup steps, over everything (first start, or from Show reminder in Help). -->
+        <help:BeforeYouStartCard x:Name="GuideOverlay" Grid.ColumnSpan="2" Panel.ZIndex="20" DataContext="{Binding Help}"/>
     </Grid>
 </Window>

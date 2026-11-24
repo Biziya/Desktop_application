@@ -283,17 +283,26 @@
                                                       Margin="0,2,10,0" VerticalAlignment="Top" Stroke="{StaticResource Warning}"/>
                                                 <StackPanel>
                                                     <TextBlock Text="Before you start" FontSize="14" FontWeight="Bold" Margin="0,0,0,4"/>
-                                                    <ItemsControl ItemsSource="{Binding BeforeYouStart}" Focusable="False">
+                                                    <!-- • per line, or 1. 2. 3. when the lines are the reminder's steps
+                                                         (help.yaml beforeYouStartFromReminder); **bold** names. -->
+                                                    <ItemsControl ItemsSource="{Binding BeforeYouStartLines}" Focusable="False"
+                                                                  AutomationProperties.AutomationId="HelpBeforeYouStartLines">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
                                                                 <DockPanel Margin="0,0,0,2">
-                                                                    <TextBlock DockPanel.Dock="Left" Text="•" Margin="0,0,8,0" Style="{StaticResource Body}"
+                                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Mark}" Margin="0,0,8,0" Style="{StaticResource Body}"
                                                                                Foreground="{StaticResource Warning}"/>
-                                                                    <TextBlock Text="{Binding}" Style="{StaticResource Body}" Foreground="{StaticResource TextPrimary}"/>
+                                                                    <TextBlock help:BoldMarkup.Text="{Binding Text}" Style="{StaticResource Body}" Foreground="{StaticResource TextPrimary}"/>
                                                                 </DockPanel>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
+                                                    <!-- Reopens the startup Reminder (and closes Help). -->
+                                                    <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0"
+                                                               Visibility="{Binding BeforeYouStartFromReminder, Converter={StaticResource BoolVisibility}}"><Hyperlink
+                                                            Command="{Binding DataContext.OpenGuideCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            AutomationProperties.AutomationId="HelpShowReminder"
+                                                            AutomationProperties.HelpText="{StaticResource HelpTextShowReminder}"><Run Text="Show reminder"/></Hyperlink></TextBlock>
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>

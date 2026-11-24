@@ -39,6 +39,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             helpSettings: Resource<HelpSettings>(HelpSettings.Resource),
             uiSettings: UiSettings.Load(UiSettings.DefaultPath))
     {
+        // The real app only (tests build the ViewModel with the other constructor): the setup guide at the first start.
+        Help.OpenGuideIfNotSeen();
     }
 
     /// <summary>Optional parameters are test seams; null means the real implementation, except:</summary>

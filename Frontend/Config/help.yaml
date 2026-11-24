@@ -3,7 +3,9 @@
 # One entry per sidebar page; "page" must match the sidebar title exactly. Every page uses the same template:
 #   purpose          one line: what the page is for (at most 100 characters)
 #   beforeYouStart   what must be done first; shown in a yellow Note box (at most 2 lines, 100 characters each)
-#   image            screenshot of the page, relative to the app folder (Frontend/Help/Images in the source), 2x size
+#   beforeYouStartFromReminder  true: Before you start shows the reminder's step summaries instead (numbered), with
+#                    a Show reminder link; then leave beforeYouStart out
+#   image          screenshot of the page, relative to the app folder (Frontend/Help/Images in the source), 2x size
 #   markers          numbered circles on the screenshot: n = the item's marker, x / y = its centre as a fraction (0..1)
 #                    of the picture's width / height (Tests/Frontend/DocsImages.cs prints them for the real controls)
 #   steps            numbered steps, one short sentence each
@@ -13,13 +15,30 @@
 #                    troubleshooting (the box goes at the end of that section)
 # "shortcuts": the Keyboard shortcuts entry of the page selector; "controls": controls on every page (sidebar,
 #   header, Help itself), listed under the shortcuts. The app has no tooltips: explain every field and button here.
+# "reminder": the setup steps shown once at the first start (and from Show reminder in Help on Core Information):
+#   title, intro, numbered steps (title, text, and summary: the one line shown in Help's Before you start), done,
+#   trouble. **bold** marks names to look for on screen. The one source of these steps, for the popup and for Help.
 # Changes take effect after a restart.
+reminder:
+  title: Reminder
+  intro: Quick check before you begin. This only takes a minute.
+  steps:
+    - title: Open the CT008 app
+      text: Launch the CT008 application (by Gamma Guard) on your computer.
+      summary: Open the **CT008** app.
+    - title: Connect your CT007 device
+      text: In CT008, open the Bluetooth device list and select your **CT007**. Wait until it shows as connected.
+      summary: In CT008, connect to your **CT007** device.
+    - title: Start logging
+      text: Click **Start Data Logging**. Your measurements will be saved automatically to the database.
+      summary: Click **Start Data Logging**.
+  done: That's it! You're ready to go.
+  trouble: Having trouble? Make sure your CT007 is switched on and Bluetooth is enabled on your computer.
+
 pages:
   - page: Core Information
     purpose: Pick the drillhole and check that this laptop is ready to measure.
-    beforeYouStart:
-      - Open GammaGuard and connect the SPP first.
-      - Turn on the CT007 device.
+    beforeYouStartFromReminder: true
     image: Help/Images/core-information.png
     markers:
       - {n: 1, x: 0.209, y: 0.182}

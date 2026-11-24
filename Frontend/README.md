@@ -48,6 +48,12 @@ screenshot with numbered markers, Steps, Buttons and fields, Troubleshooting); t
 `Config/help.yaml`, the 2x pictures in `Help/Images/` (both regenerated and checked by DOCS-001). The dragged drawer
 width is remembered in `%LocalAppData%\CT007_Measurement_Studio\ui-settings.json`.
 
+The "Reminder" (`Shared/Help/BeforeYouStartCard`) is a card over the window with the setup steps: open the CT008 app,
+connect the CT007 in it, Start Data Logging. Its text is `reminder` in `help.yaml` (`**bold**` marks names to find on
+screen), the one source of these steps. Each step's `summary` is also the Before you start box of Core Information in
+Help (`beforeYouStartFromReminder: true`), so the two can't drift apart. It opens by itself at the first start, until
+Got it or Esc closes it once (remembered in `ui-settings.json`), and again from the Show reminder link in that box.
+
 The app has no tooltips and no ⓘ icons. What a field or button does is explained only in Help, under Buttons and
 fields; controls on every page (sidebar, header, Help itself) are listed under `controls:` in `help.yaml`, and TIP-04
 checks the list. Controls still carry a screen-reader name and help text (`AutomationProperties.HelpText`); disabled
