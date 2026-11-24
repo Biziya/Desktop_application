@@ -8,7 +8,7 @@ using Frontend.Shared.Infrastructure;
 
 namespace Ct007.Tests.FrontendTests;
 
-/// <summary>GUIDE-01…05: the startup Reminder and Help's Before you start, read from one source (help.yaml reminder).</summary>
+/// <summary>GUIDE-01…06: the startup Reminder and Help's Before you start, read from one source (help.yaml reminder).</summary>
 public static partial class GammaCoreLogUpdateTests
 {
     [Test("GUIDE-01", "Reminder: first start shows 3 numbered steps with the names in bold; Got it closes it for good")]
@@ -150,6 +150,52 @@ public static partial class GammaCoreLogUpdateTests
         var (main, _) = await Shell(folder, HelpSettings.Load(AppContext.BaseDirectory));
         var errors = await Wpf.RenderWindow(new Frontend.MainWindow(main), "before-you-start", beforeCapture: main.Help.OpenGuide);
         Assert.Sequence(Array.Empty<string>(), errors, "binding errors with the guide open");
+    }
+
+    [Test("GUIDE-06", "Before you start is named only in Help: the Reminder never says it; one chip, under On this page, jumps to it")]
+    public static async Task BeforeYouStartOnlyInHelp()
+    {
+        HelpDrawer.AnimationsEnabled = () => false;
+        using var folder = new TestFolder();
+        var (main, window, drawer) = await HelpShell(folder);
+
+        try
+        {
+            main.Help.OpenGuide();
+            await Settle(window);
+            var card = Within<FrameworkElement>(window, "BeforeYouStart");
+            Assert.False(Descendants(card).OfType<TextBlock>().Any(t => t.Text.Contains("Before you start", StringComparison.OrdinalIgnoreCase)),
+                "the Reminder never says Before you start");
+            main.Help.CloseGuide();
+
+            main.ToggleHelp();
+            await Settle(window);
+            Assert.Equal("Core Information", main.Help.Page?.Page, "Help on Core Information");
+            var named = Descendants(drawer).OfType<Button>().Where(b => b.IsVisible && b.Content as string == "Before you start").ToArray();
+            Assert.Equal(1, named.Length, "one Before you start button");
+            Assert.Equal("HelpChip", AutomationProperties.GetAutomationId(named[0]), "and it is the On this page chip");
+
+            // From further down, the chip jumps back to the Before you start box.
+            main.Help.ScrollToSectionCommand.Execute(HelpSections.Troubleshooting);
+            await Settle(window);
+            Assert.True(drawer.PageScroller.VerticalOffset > 0, "scrolled down first");
+            named[0].Command.Execute(named[0].CommandParameter);
+            await Settle(window);
+            Assert.Near(Math.Min(drawer.OffsetOf(HelpSections.BeforeYouStart), drawer.PageScroller.ScrollableHeight),
+                drawer.PageScroller.VerticalOffset, 2, "the chip scrolls to Before you start");
+            Assert.Equal(HelpSections.BeforeYouStart, main.Help.ActiveSection, "and highlights it");
+        }
+        finally
+        {
+            window.Close();
+            HelpDrawer.AnimationsEnabled = () => SystemParameters.ClientAreaAnimation;
+        }
+
+        // Picture of Help on Core Information (CT007_SCREENSHOTS), checked for binding errors.
+        using var second = new TestFolder();
+        var (shown, _) = await Shell(second, HelpSettings.Load(AppContext.BaseDirectory));
+        var errors = await Wpf.RenderWindow(new Frontend.MainWindow(shown), "core-information-help", beforeCapture: shown.ToggleHelp);
+        Assert.Sequence(Array.Empty<string>(), errors, "binding errors with Help open on Core Information");
     }
 
     [Test("GUIDE-03", "**bold** markup: pairs become semibold runs, an unpaired ** is shown as typed; no guide in help.yaml means no button")]
