@@ -47,7 +47,7 @@ pages:
       - {n: 4, x: 0.761, y: 0.270}
       - {n: 5, x: 0.837, y: 0.477}
       - {n: 6, x: 0.209, y: 0.583}
-      - {n: 7, x: 0.869, y: 0.921}
+      - {n: 7, x: 0.869, y: 0.906}
     steps:
       - Choose Existing to pick a saved drillhole, or New to create one.
       - Type part of the drillhole ID, then pick it from the list.
