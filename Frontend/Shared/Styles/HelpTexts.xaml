@@ -23,7 +23,7 @@
     <sys:String x:Key="HelpTextSaveAndContinueDisabled">Fill Drillhole, Project and Campaign to continue</sys:String>
     <sys:String x:Key="HelpTextDeviceStatus">Shows whether the CT007 device is connected</sys:String>
     <sys:String x:Key="HelpTextMeasurementDatabaseStatus">Shows whether readings can be saved on this laptop</sys:String>
-    <sys:String x:Key="HelpTextGammaGuardStatus">Shows whether the GammaGuard database was found</sys:String>
+    <sys:String x:Key="HelpTextGammaGuardStatus">Shows whether the CT008 database was found</sys:String>
     <sys:String x:Key="HelpTextRetryDatabase">Check the database again</sys:String>
 
     <!-- Measurement -->

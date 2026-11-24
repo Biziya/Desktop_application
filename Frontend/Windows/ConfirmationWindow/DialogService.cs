@@ -55,7 +55,7 @@ public sealed class DialogService : IDialogService
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Select the Gamma Guard database",
+            Title = "Select the CT008 database",
             Filter = "SQLite databases (*.sqlite;*.sqlite3;*.db)|*.sqlite;*.sqlite3;*.db|All files (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = false

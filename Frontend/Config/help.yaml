@@ -55,7 +55,7 @@ pages:
         does: Saves your choice (in New, creates the drillhole) and opens Measurement.
         marker: 5
       - control: Device Status
-        does: CT007 device, measurement database and GammaGuard database. Green means ready.
+        does: CT007 device, measurement database and CT008 database. Green means ready.
         marker: 6
       - control: Local tag
         does: The drillhole was created on this laptop. It is not in the central drillhole list.
@@ -64,7 +64,7 @@ pages:
       - control: Retry
         does: Loads the drillhole list again, or checks the device or database again.
       - control: Select Database / Change Database
-        does: Pick the GammaGuard database yourself if the app can't find it.
+        does: Pick the CT008 database yourself if the app can't find it.
         marker: 7
     troubleshooting:
       - problem: The drillhole is not in the list.
@@ -74,8 +74,8 @@ pages:
       - problem: The drillhole can't be changed.
         fix: A measurement is running. Stop it on the Measurement page first.
       - problem: Device Status is red.
-        fix: Check that the CT007 is on and connected in GammaGuard, then press Retry.
-      - problem: The GammaGuard database is not found.
+        fix: Check that the CT007 is on and connected in CT008, then press Retry.
+      - problem: The CT008 database is not found.
         fix: Press Select Database and pick the database file.
     callouts:
       - kind: tip
@@ -166,9 +166,9 @@ pages:
         text: Readings stay on this laptop until you export and upload them.
 
   - page: Monitoring
-    purpose: Live readings from every detector connected in GammaGuard.
+    purpose: Live readings from every detector connected in CT008.
     beforeYouStart:
-      - GammaGuard must be running, with a database picked on Core Information.
+      - CT008 must be running, with a database picked on Core Information.
     image: Help/Images/monitoring.png
     markers:
       - {n: 1, x: 0.398, y: 0.175}
@@ -177,8 +177,8 @@ pages:
       - {n: 4, x: 0.928, y: 0.921}
       - {n: 5, x: 0.739, y: 0.175}
     steps:
-      - Start GammaGuard and connect the detectors.
-      - Pick the GammaGuard database on Core Information.
+      - Start CT008 and connect the detectors.
+      - Pick the CT008 database on Core Information.
       - Check that each detector shows Live.
       - Click a detector row to see its details.
       - Press Take sample to average the next readings.
@@ -204,11 +204,11 @@ pages:
         marker: 4
     troubleshooting:
       - problem: State says No data.
-        fix: Check that GammaGuard is running and logging readings.
+        fix: Check that CT008 is running and logging readings.
       - problem: State says Stale.
         fix: Nothing arrived for 5 s. Check the detector's cable or Bluetooth.
       - problem: Take sample shows a warning.
-        fix: Set the detector's response time to 1 s in GammaGuard.
+        fix: Set the detector's response time to 1 s in CT008.
       - problem: The page is empty.
         fix: Press Open Core Information and pick the database.
 

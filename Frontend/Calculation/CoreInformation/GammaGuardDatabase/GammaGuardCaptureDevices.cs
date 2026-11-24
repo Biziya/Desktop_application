@@ -21,7 +21,7 @@ public sealed class GammaGuardCaptureDevices(DeviceStatusMonitor devices) : ICap
     {
         if (devices.GammaGuardDatabase is not { State: LocalState.Available, Path: { Length: > 0 } path })
         {
-            throw new CaptureException($"The Gamma Guard database is not available ({devices.GammaGuardDatabase.Text}).");
+            throw new CaptureException($"The CT008 database is not available ({devices.GammaGuardDatabase.Text}).");
         }
 
         var source = new GammaGuardDeviceDatabase(path);
@@ -34,7 +34,7 @@ public sealed class GammaGuardCaptureDevices(DeviceStatusMonitor devices) : ICap
     {
         if (recent.Count == 0)
         {
-            throw new CaptureException("The Gamma Guard database has no samples yet. Check that Gamma Guard is recording the detector.");
+            throw new CaptureException("The CT008 database has no samples yet. Check that CT008 is recording the detector.");
         }
 
         var ordered = recent.OrderByDescending(r => r.LastTsMs).ToList();

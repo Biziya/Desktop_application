@@ -3,11 +3,11 @@ labels:
   bluetooth: CT007 Device — Bluetooth
   bluetoothDeviceHelpText: Choose the CT007 device to connect via Bluetooth
   measurementDatabase: Measurement SQLite Database
-  gammaGuardDatabase: Gamma Guard SQLite Database
+  gammaGuardDatabase: CT008 SQLite Database
   retry: Retry                                  # shown on a database row that is not available
-  selectDatabase: Select Database               # Gamma Guard row, no database available
-  changeDatabase: Change Database               # Gamma Guard row, a database is available
-  selectDatabaseHelpText: Choose the Gamma Guard SQLite database file
+  selectDatabase: Select Database               # CT008 row, no database available
+  changeDatabase: Change Database               # CT008 row, a database is available
+  selectDatabaseHelpText: Choose the CT008 SQLite database file
   statusDot: "●  "                              # in front of the status text ("●  Connected"); keep the quotes
 
 spacing:

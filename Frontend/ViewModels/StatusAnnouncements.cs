@@ -68,7 +68,7 @@ public sealed class StatusAnnouncements : IDisposable
                 Announce("Measurement database", devices.MeasurementDatabase);
                 break;
             case nameof(DeviceStatusMonitor.GammaGuardDatabase):
-                Announce("Gamma Guard database", devices.GammaGuardDatabase);
+                Announce("CT008 database", devices.GammaGuardDatabase);
                 break;
         }
     }

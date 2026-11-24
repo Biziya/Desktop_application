@@ -92,7 +92,7 @@ public static class CaptureLogicTests
     public static void DetectorPick()
     {
         var none = Assert.Throws<CaptureException>(() => GammaGuardCaptureDevices.Pick([]), "no rows");
-        Assert.Equal("The Gamma Guard database has no samples yet. Check that Gamma Guard is recording the detector.", none.Message, "no rows message");
+        Assert.Equal("The CT008 database has no samples yet. Check that CT008 is recording the detector.", none.Message, "no rows message");
         Assert.Equal("S1", GammaGuardCaptureDevices.Pick([new RecentSerial("S1", T)]), "one serial");
         Assert.Equal("S1", GammaGuardCaptureDevices.Pick([new RecentSerial("S2", T - 5001), new RecentSerial("S1", T)]), "other serial 5001 ms older");
 
@@ -113,7 +113,7 @@ public static class CaptureLogicTests
         await devices.CheckGammaGuardDatabaseAsync();
 
         var error = Assert.Throws<CaptureException>(() => new GammaGuardCaptureDevices(devices).Resolve(), "missing database");
-        Assert.Contains("The Gamma Guard database is not available (", error.Message, "message");
+        Assert.Contains("The CT008 database is not available (", error.Message, "message");
     }
 
     private static (DeviceCaptureService Service, ScriptedSampleSource Source, FakeCaptureClock Clock, List<TimeSpan> Reports) Service()

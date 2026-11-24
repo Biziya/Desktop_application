@@ -38,8 +38,8 @@ public static class GuideScreenshots
             Maximize(app);
             await WaitText(app, "moved or deleted");
             await Task.Delay(ToastsGone);
-            Save(app, output, "device-status-problem.png", 18, await app.Find("Gamma Guard SQLite Database"), await app.Find("Gamma Guard database status"),
-                await app.Find("Gamma Guard SQLite database path"), await app.FindButtonContaining("Select Database"));
+            Save(app, output, "device-status-problem.png", 18, await app.Find("CT008 SQLite Database"), await app.Find("CT008 database status"),
+                await app.Find("CT008 SQLite database path"), await app.FindButtonContaining("Select Database"));
         }
 
         File.Delete(selection);

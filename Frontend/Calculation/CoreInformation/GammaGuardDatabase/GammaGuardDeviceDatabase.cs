@@ -63,7 +63,7 @@ public sealed class GammaGuardDeviceDatabase(string path) : ISampleSource
             }
             catch (SqliteException error) when (error.SqliteErrorCode == 1) // SQLITE_ERROR: no such table or column
             {
-                return $"The file is not a Gamma Guard database ({error.Message}).";
+                return $"The file is not a CT008 database ({error.Message}).";
             }
         }
 

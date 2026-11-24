@@ -390,7 +390,7 @@ public static class CapturePipelineTests
 
         vm.TriggerCommand.Execute(DateTimeOffset.FromUnixTimeMilliseconds(T));
         await Assert.Eventually(() => vm.State == MeasurementState.Ready, "refused capture finished");
-        Assert.True(Make.Toasted(toasts, ToastKind.Error, "The Gamma Guard database is not available (Not found)."), "refusal names the status");
+        Assert.True(Make.Toasted(toasts, ToastKind.Error, "The CT008 database is not available (Not found)."), "refusal names the status");
         Assert.Equal(0, vm.Results.Count, "no row");
 
         Directory.CreateDirectory(Path.Combine(root, "GammaGuard", "Database"));

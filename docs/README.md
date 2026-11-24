@@ -22,9 +22,9 @@ Inside the app, press **F1** (or the **?** button at the top right of any page) 
 
 1. Switch on the CT007 probe and pair it with the laptop over Bluetooth. Any CT007 variant works: the app treats
    names such as `CT007-M`, `CT007-T` or `CT007-M-0001` as the same device family.
-2. Open **GammaGuard** and connect the probe, so it starts writing readings.
+2. Open the **CT008** app (by Gamma Guard). In CT008, connect to your **CT007** device, then click **Start Data Logging**.
 
-   ![GammaGuard main window](guide-images/gg-main.png)
+   ![CT008 main window](guide-images/gg-main.png)
 
 3. Start **Gamma Core Log**. It opens on Core Information.
 
@@ -41,7 +41,7 @@ Pick the drillhole and check that the laptop is ready.
 | Project / Campaign | Filled in from the drillhole (chosen by you in New). |
 | Operator / Notes | Your name (filled with your Windows account) and remarks. Saved with every reading. |
 | Device Status | Green means ready. Red or amber says what needs fixing; **Retry** checks again. |
-| Select / Change Database | Pick the GammaGuard database yourself if the app cannot find it. |
+| Select / Change Database | Pick the CT008 database yourself if the app cannot find it. |
 | Save & Continue | The only save button. Saves the choice (in New: creates the drillhole first) and opens the Measurement page. |
 
 ![Device Status with a problem](guide-images/device-status-problem.png)
@@ -105,7 +105,7 @@ is cancelled and nothing is saved; measuring stays switched on, so come back and
 
 ## Monitoring
 
-Live readings from every detector connected in GammaGuard. **Take sample** skips the next reading and averages the
+Live readings from every detector connected in CT008. **Take sample** skips the next reading and averages the
 five after it. Click a detector row for its details.
 
 ![Monitoring page](guide-images/monitoring.png)
@@ -158,7 +158,7 @@ Help open: right-click on the page still captures (right-click inside Help does 
 | Problem | What to do |
 |---|---|
 | Device Status is red for Bluetooth | Check the probe is on and paired. Any CT007 name (CT007-M, CT007-T …) is accepted. |
-| "No samples were received" after a capture | GammaGuard is not recording the probe. Check it in GammaGuard and try again. |
+| "No samples were received" after a capture | CT008 is not recording the probe. Check it in CT008 and try again. |
 | Right-click does nothing | You are not on the Measurement page, or Start has not been pressed. |
 | Save & Continue is greyed out in New | Fill in Drillhole ID, Project and Campaign; the red box shows what is missing or already exists. |
 | Sidebar shows Offline | The backend cannot be reached. Measuring still works; upload later. |

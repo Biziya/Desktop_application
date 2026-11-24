@@ -50,7 +50,7 @@ public sealed class GammaGuardDatabaseCheck(
                 return CheckAutomatic(rediscover);
             }
 
-            var manual = Validate(selected, "The selected Gamma Guard database was moved or deleted.");
+            var manual = Validate(selected, "The selected CT008 database was moved or deleted.");
 
             if (manual.State is LocalState.Available or LocalState.Busy)
             {
@@ -151,8 +151,8 @@ public sealed class GammaGuardDatabaseCheck(
 
         return discovered is null
             ? new LocalStatus(LocalState.NotFound, "Not found",
-                "No Gamma Guard database was found on this laptop. Use Select Database to choose the file.")
-            : SqliteFileCheck.Check(discovered, "The Gamma Guard database was moved or deleted.");
+                "No CT008 database was found on this laptop. Use Select Database to choose the file.")
+            : SqliteFileCheck.Check(discovered, "The CT008 database was moved or deleted.");
     }
 
     // Read once; a missing or unreadable file means no selection (the automatic rules apply).

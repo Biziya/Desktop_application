@@ -323,12 +323,12 @@ public static class StatusAndPresentationTests
 
         await Choose(plain);
         Assert.Equal(LocalState.NotFound, devices.GammaGuardDatabase.State, "invalid file: unchanged");
-        Assert.True(Make.ToastedStart(toasts, ToastKind.Error, "The Gamma Guard database was not changed. Wrong database:"), "invalid file: error toast");
+        Assert.True(Make.ToastedStart(toasts, ToastKind.Error, "The CT008 database was not changed. Wrong database:"), "invalid file: error toast");
 
         await Choose(first);
         Assert.Equal(LocalState.Available, devices.GammaGuardDatabase.State, "valid file connects");
         Assert.Equal(first, devices.GammaGuardDatabase.Path, "its path is shown");
-        Assert.True(Make.Toasted(toasts, ToastKind.Success, $"Gamma Guard database selected: {first}"), "success toast");
+        Assert.True(Make.Toasted(toasts, ToastKind.Success, $"CT008 database selected: {first}"), "success toast");
         Assert.True(File.Exists(selectionFile), "selection saved");
         Assert.True(select.CanExecute(null), "Change Database stays available while connected");
 
@@ -339,7 +339,7 @@ public static class StatusAndPresentationTests
         dialogs.GammaGuardFile = second;
         select.Execute(null);
         await Assert.Eventually(() => select.CanExecute(null), "refused");
-        Assert.True(Make.Toasted(toasts, ToastKind.Error, "Stop the measurement before changing the Gamma Guard database."), "blocked while measuring");
+        Assert.True(Make.Toasted(toasts, ToastKind.Error, "Stop the measurement before changing the CT008 database."), "blocked while measuring");
         Assert.Equal(4, dialogs.GammaGuardDialogs, "no dialog while measuring");
         Assert.Equal(first, devices.GammaGuardDatabase.Path, "not switched while measuring");
         form.IsSelectionLocked = false;

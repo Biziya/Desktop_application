@@ -95,10 +95,10 @@ const children = [
   h1("1. Before you start"),
   ...steps([
     "Switch on the CT007 probe and pair it with the laptop over Bluetooth. Any CT007 variant works: names such as CT007-M, CT007-T or CT007-M-0001 are all recognised as the same device family.",
-    "Open **GammaGuard** and connect the probe, so it starts writing readings.",
+    "Open the **CT008** app (by Gamma Guard). In CT008, connect to your **CT007** device, then click **Start Data Logging**.",
     "Start **Gamma Core Log**. It opens on Core Information.",
   ]),
-  ...picture("gg-main.png", "GammaGuard with the probe connected", 520),
+  ...picture("gg-main.png", "CT008 with the CT007 connected", 520),
 
   h1("2. Core Information"),
   p("Pick the drillhole and check that the laptop is ready to measure."),
@@ -109,7 +109,7 @@ const children = [
     ["Project / Campaign", "Filled in from the drillhole (chosen by you in New)."],
     ["Operator / Notes", "Your name (filled with your Windows account) and remarks. Saved with every reading."],
     ["Device Status", "Green means ready. Red or amber says what needs fixing; Retry checks again."],
-    ["Select / Change Database", "Pick the GammaGuard database yourself if the app cannot find it."],
+    ["Select / Change Database", "Pick the CT008 database yourself if the app cannot find it."],
     ["Save & Continue", "The only save button. Saves the choice (in New: creates the drillhole first) and opens the Measurement page."],
   ]),
   spacer(),
@@ -153,7 +153,7 @@ const children = [
   ...picture("measuring.png", "A capture in progress", 520),
 
   h1("5. Monitoring"),
-  p("Live readings from every detector connected in GammaGuard. **Take sample** skips the next reading and averages the five after it. Click a detector row for its details."),
+  p("Live readings from every detector connected in CT008. **Take sample** skips the next reading and averages the five after it. Click a detector row for its details."),
   ...picture("monitoring.png", "Monitoring"),
 
   h1("6. Upload Data"),
@@ -186,7 +186,7 @@ const children = [
   h1("9. When something goes wrong"),
   table(["Problem", "What to do"], [
     ["Device Status is red for Bluetooth", "Check the probe is on and paired. Any CT007 name (CT007-M, CT007-T …) is accepted."],
-    ["\"No samples were received\" after a capture", "GammaGuard is not recording the probe. Check it in GammaGuard and try again."],
+    ["\"No samples were received\" after a capture", "CT008 is not recording the probe. Check it in CT008 and try again."],
     ["Right-click does nothing", "You are not on the Measurement page, or Start has not been pressed."],
     ["Save & Continue is greyed out in New", "Fill in Drillhole ID, Project and Campaign; the red box shows what is missing or already exists."],
     ["Sidebar shows Offline", "The backend cannot be reached. Measuring still works; upload later."],

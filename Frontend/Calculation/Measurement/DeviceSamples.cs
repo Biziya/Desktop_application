@@ -131,12 +131,12 @@ public static class DeviceTime
     {
         if (latestTsMs < 100_000_000_000) // before 1973 in ms — seconds, or a counter since power-on
         {
-            return $"Gamma Guard ts_ms ({latestTsMs}) is not in Unix milliseconds, so samples cannot be matched to the click time.";
+            return $"CT008 ts_ms ({latestTsMs}) is not in Unix milliseconds, so samples cannot be matched to the click time.";
         }
 
         if (Math.Abs(nowMs - latestTsMs) > (long)MaxClockDifference.TotalMilliseconds)
         {
-            return $"Gamma Guard ts_ms is {TimeSpan.FromMilliseconds(Math.Abs(nowMs - latestTsMs)).TotalHours:0.#} h away from this laptop's clock. " +
+            return $"CT008 ts_ms is {TimeSpan.FromMilliseconds(Math.Abs(nowMs - latestTsMs)).TotalHours:0.#} h away from this laptop's clock. " +
                    "Check the clocks before measuring.";
         }
 

@@ -21,7 +21,7 @@ public sealed class DeviceStatusViewModel : ObservableObject
         RefreshMeasurementDatabaseCommand = new RelayCommand(_ => _ = devices.CheckMeasurementDatabaseAsync());
         RefreshGammaGuardDatabaseCommand = new RelayCommand(_ => _ = devices.CheckGammaGuardDatabaseAsync(rediscover: true));
         SelectGammaGuardDatabaseCommand = new AsyncCommand(SelectGammaGuardDatabaseAsync,
-            error => toasts.Error($"The Gamma Guard database could not be changed: {error.Message}"));
+            error => toasts.Error($"The CT008 database could not be changed: {error.Message}"));
     }
 
     public DeviceStatusMonitor Devices { get; }
@@ -38,7 +38,7 @@ public sealed class DeviceStatusViewModel : ObservableObject
     {
         if (isSelectionLocked())
         {
-            toasts.Error("Stop the measurement before changing the Gamma Guard database.");
+            toasts.Error("Stop the measurement before changing the CT008 database.");
             return;
         }
 
@@ -51,11 +51,11 @@ public sealed class DeviceStatusViewModel : ObservableObject
 
         if (status.State == LocalState.Available)
         {
-            toasts.Success($"Gamma Guard database selected: {status.Path}");
+            toasts.Success($"CT008 database selected: {status.Path}");
         }
         else
         {
-            toasts.Error($"The Gamma Guard database was not changed. {status.Text}: {status.Detail}");
+            toasts.Error($"The CT008 database was not changed. {status.Text}: {status.Detail}");
         }
     }
 }

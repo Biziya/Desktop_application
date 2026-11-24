@@ -139,14 +139,14 @@
                     <Button Style="{StaticResource GammaGuardRetry}"
                             Command="{Binding DataContext.RefreshGammaGuardDatabaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                     <TextBlock Style="{StaticResource DeviceStatusValue}"
-                               AutomationProperties.Name="Gamma Guard database status" AutomationProperties.HelpText="{StaticResource HelpTextGammaGuardStatus}"><Run Text="{StaticResource DeviceStatusDot}"/><Run Text="{Binding Text, Mode=OneWay}"/></TextBlock>
+                               AutomationProperties.Name="CT008 database status" AutomationProperties.HelpText="{StaticResource HelpTextGammaGuardStatus}"><Run Text="{StaticResource DeviceStatusDot}"/><Run Text="{Binding Text, Mode=OneWay}"/></TextBlock>
                     <StackPanel Margin="{StaticResource DeviceRowLabelMargin}">
                         <TextBlock Text="{StaticResource GammaGuardDatabaseLabel}" Style="{StaticResource FieldLabel}"/>
                         <TextBlock Style="{StaticResource StatusMessage}" Text="{Binding Detail}" Margin="{StaticResource DeviceDetailMargin}"/>
                         <TextBox Style="{StaticResource CopyableValue}"
                                  Text="{Binding Path, Mode=OneWay}"
                                  Visibility="{Binding HasPath, Converter={StaticResource BoolVisibility}}"
-                                 AutomationProperties.Name="Gamma Guard SQLite database path"/>
+                                 AutomationProperties.Name="CT008 SQLite database path"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
