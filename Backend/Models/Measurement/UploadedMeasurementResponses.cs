@@ -28,3 +28,8 @@ public sealed record UploadedRecordResponse(
     long UploadId,
     string Operator,
     DateTimeOffset UploadedAt);
+
+/// <summary>One drillhole for the Data Viewer: its latest upload's details (null when nothing was uploaded) and its rows.</summary>
+public sealed record UploadedDrillholeDetailResponse(
+    UploadedDrillholeResponse? Summary,
+    IReadOnlyList<UploadedRecordResponse> Records);

@@ -15,6 +15,7 @@ using Frontend.Pages.Measurement;
 using Frontend.Pages.Measurement.CapturePanel;
 using Frontend.Pages.Monitoring;
 using Frontend.Pages.UploadData;
+using Frontend.Shared.Drillholes;
 using Frontend.Shared.Help;
 using Frontend.Shared.Infrastructure;
 using Frontend.Windows.ConfirmationWindow;
@@ -90,15 +91,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             alarm: alarm, defaultThreshold: alarmSettings?.DefaultThreshold,
             liveCps: liveCps ?? (captureService is null ? new GammaGuardLiveCps(captureDevices) : null));
         UploadData = new UploadDataViewModel(new MeasurementUploadClient(api), dialogs, Toasts);
+
+        // One drillhole list for Core Information and Data Viewer, fetched silently while either is on screen.
+        Drillholes = new DrillholeSync(new DrillholesClient(api), new DrillholeCache(repository.DatabasePath));
         Core = new CoreInformationViewModel(
             core =>
             {
                 Measurement.SetCore(core);
                 CurrentPage = Measurement;
             },
-            new DrillholesClient(api),
-            Backend,
-            new DrillholeCache(repository.DatabasePath),
+            Drillholes,
             repository,
             Devices,
             toasts: Toasts,
@@ -112,7 +114,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             retention = new DataRetention(repository.DatabasePath, retentionSettings);
         }
 
-        DataViewer = new DataViewerViewModel(new UploadedMeasurementsClient(api), Backend, Toasts);
+        DataViewer = new DataViewerViewModel(new UploadedMeasurementsClient(api), Drillholes, Toasts);
 
         // While measuring, the drillhole cannot be changed or cleared (Stop first).
         Measurement.PropertyChanged += (_, e) =>
@@ -137,8 +139,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         currentPage = Core;
         Pages[0].IsSelected = true;
 
-        // The app opens on Core Information: the Measurement page accepts no captures or device data until shown.
+        // The app opens on Core Information: the Measurement page accepts no captures or device data until shown, and
+        // the drillhole list starts loading at once.
         Measurement.OnHidden();
+        Core.OnShown();
 
         ShowPageCommand = new RelayCommand(p => ShowPage((p as NavigationItem)?.Page ?? p as ObservableObject));
         ToggleSidebarCommand = new RelayCommand(_ => IsSidebarCollapsed = !IsSidebarCollapsed);
@@ -156,6 +160,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public BackendConnection Backend { get; }
 
     public DeviceStatusMonitor Devices { get; }
+
+    /// <summary>The drillhole list shared by Core Information and Data Viewer.</summary>
+    public DrillholeSync Drillholes { get; }
+
+    /// <summary>The window was minimised or hidden (false) or is back (true): the drillhole sync pauses meanwhile.</summary>
+    public void SetWindowVisible(bool visible) => Drillholes.SetWindowVisible(visible);
 
     public ToastService Toasts { get; }
 
@@ -237,6 +247,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         lifetime.Dispose();
         Monitoring.Dispose();
         Measurement.Dispose();
+        Drillholes.Dispose();
         announcements.Dispose();
         Devices.Dispose();
         Backend.Dispose();

@@ -23,7 +23,7 @@ public static class StatusAndPresentationTests
         }
     }
 
-    [Test("FE-041", "Toasts: 5 s errors, 3 s others, duplicates restarted, at most four")]
+    [Test("FE-041", "Toasts: 6 s errors, 5 s warnings, 3 s others, duplicates restarted, at most three, newest on top")]
     public static async Task ToastRules()
     {
         var delays = new List<(TimeSpan Duration, CancellationToken Token, TaskCompletionSource Expire)>();
@@ -39,7 +39,8 @@ public static class StatusAndPresentationTests
         toasts.Warning("w");
         toasts.Success("s");
         toasts.Information("i");
-        Assert.Sequence(new[] { 5.0, 3, 3, 3 }, delays.Select(d => d.Duration.TotalSeconds), "durations");
+        Assert.Sequence(new[] { 6.0, 5, 3, 3 }, delays.Select(d => d.Duration.TotalSeconds), "durations");
+        Assert.Sequence(new[] { "i", "s", "w" }, toasts.Items.Select(t => t.Message), "newest on top, oldest dropped");
 
         delays[1].Expire.SetResult();
         await Assert.Eventually(() => toasts.Items.All(t => t.Message != "w"), "expired toast removed");
@@ -51,8 +52,8 @@ public static class StatusAndPresentationTests
 
         toasts.Warning("a");
         toasts.Warning("b");
-        Assert.Equal(4, toasts.Items.Count, "at most four visible");
-        Assert.Sequence(new[] { "i", "e", "a", "b" }, toasts.Items.Select(t => t.Message), "oldest dismissed first");
+        Assert.Equal(3, toasts.Items.Count, "at most three visible");
+        Assert.Sequence(new[] { "b", "a", "e" }, toasts.Items.Select(t => t.Message), "oldest dismissed first");
     }
 
     [Test("FE-042", "Status announcements: transitions only, Online only after Offline")]
@@ -77,11 +78,11 @@ public static class StatusAndPresentationTests
 
         await connection.CheckNowAsync();
         await connection.CheckNowAsync();
-        Assert.Equal(1, toasts.Items.Count(t => t is { Kind: ToastKind.Warning, Message: "Backend offline. The saved drillhole list stays available." }),
+        Assert.Equal(1, toasts.Items.Count(t => t is { Kind: ToastKind.Warning, Message: StatusAnnouncements.BackendDisconnected }),
             "Offline announced once");
         stub.Offline = false;
         await connection.CheckNowAsync();
-        Assert.True(Make.Toasted(toasts, ToastKind.Success, "Backend online again."), "Online announced after Offline");
+        Assert.True(Make.Toasted(toasts, ToastKind.Success, StatusAnnouncements.BackendConnected), "Online announced after Offline");
 
         CreateSqlite(db);
         await devices.CheckMeasurementDatabaseAsync();
@@ -301,8 +302,8 @@ public static class StatusAndPresentationTests
         var api = new ApiClient(new ApiSettings("http://stub.test", TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(5)), new StubBackend());
         var toasts = new ToastService();
         var dialogs = new FakeDialogs();
-        var form = new CoreInformationViewModel(_ => { }, new DrillholesClient(api), new BackendConnection(api, TimeSpan.FromMinutes(5)),
-            new DrillholeCache(measurementDb), new MemoryRepository(measurementDb), devices, TimeSpan.Zero, toasts, dialogs);
+        var form = new CoreInformationViewModel(_ => { }, new DrillholeSync(new DrillholesClient(api), new DrillholeCache(measurementDb)),
+            new MemoryRepository(measurementDb), devices, TimeSpan.Zero, toasts, dialogs);
         var select = form.DeviceStatus.SelectGammaGuardDatabaseCommand;
 
         async Task Choose(string? file)

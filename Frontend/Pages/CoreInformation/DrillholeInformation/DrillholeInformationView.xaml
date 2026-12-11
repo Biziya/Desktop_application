@@ -1,7 +1,8 @@
 <UserControl x:Class="Frontend.Pages.CoreInformation.DrillholeInformation.DrillholeInformationView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:infra="clr-namespace:Frontend.Shared.Infrastructure">
+             xmlns:infra="clr-namespace:Frontend.Shared.Infrastructure"
+             xmlns:controls="clr-namespace:Frontend.Shared.Controls">
     <!-- Drillhole Information form. Labels, widths and spacing: DrillholeInformation.yaml (application resources). -->
     <UserControl.Resources>
         <ResourceDictionary>
@@ -203,6 +204,7 @@
                     <ColumnDefinition Width="{StaticResource ProjectColumnWidth}" MinWidth="{StaticResource ProjectColumnMinWidth}"/>
                     <ColumnDefinition Width="{StaticResource CampaignColumnWidth}"/>
                     <ColumnDefinition Width="{StaticResource OperatorColumnWidth}" MinWidth="{StaticResource OperatorColumnMinWidth}"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -248,16 +250,6 @@
                                     AutomationProperties.HelpText="{StaticResource ClearDrillholeHelpText}"
                                     AutomationProperties.Name="{StaticResource ClearDrillholeHelpText}"/>
                         </Grid>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right"
-                                    Content="{StaticResource RetryDrillholesLabel}"
-                                    Style="{StaticResource SmallButton}"
-                                    Margin="{StaticResource RetryDrillholesMargin}"
-                                    Command="{Binding RefreshDrillholesCommand}"
-                                    AutomationProperties.HelpText="{StaticResource HelpTextRetryDrillholes}"
-                                    Visibility="{Binding CanRetryDrillholes, Converter={StaticResource BoolVisibility}}"/>
-                            <TextBlock Style="{StaticResource StatusMessage}" Text="{Binding DrillholesMessage}"/>
-                        </DockPanel>
                     </StackPanel>
                     <!-- New: the Hole ID of the drillhole to create. An ID that is already listed (any letter case) is
                          refused, with a link that switches to Existing and selects it. -->
@@ -351,7 +343,13 @@
                              AutomationProperties.HelpText="{StaticResource HelpTextOperator}"
                              AutomationProperties.Name="{StaticResource OperatorLabel}"/>
                 </StackPanel>
-                <DockPanel Grid.Row="1" Grid.ColumnSpan="4" Margin="{StaticResource DrillholeFieldMargin}">
+                <!-- Refresh (shared with Data Viewer): runs only when clicked; spins for at least a second. An empty label
+                     keeps it level with the Operator box in both modes, whatever hints the other fields show. -->
+                <StackPanel Grid.Column="4" Style="{StaticResource FieldPanel}" Margin="0" VerticalAlignment="Top">
+                    <TextBlock Text=" " Style="{StaticResource FieldLabel}" AutomationProperties.Name=""/>
+                    <controls:RefreshButton Command="{Binding RefreshCommand}" IsSpinning="{Binding RefreshCommand.IsRunning}"/>
+                </StackPanel>
+                <DockPanel Grid.Row="1" Grid.ColumnSpan="5" Margin="{StaticResource DrillholeFieldMargin}">
                     <TextBlock DockPanel.Dock="Top" Text="{StaticResource NotesLabel}" Style="{StaticResource FieldLabel}"/>
                     <TextBox
                              Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"

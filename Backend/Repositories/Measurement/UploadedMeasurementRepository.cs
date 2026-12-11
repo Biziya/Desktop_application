@@ -25,6 +25,24 @@ public sealed class UploadedMeasurementRepository(IConfiguration configuration) 
         ORDER BY t.DRILLHOLE;
         """;
 
+    // The same summary for one drillhole only (Data Viewer, after a pick).
+    private const string DrillholeQuery = $"""
+        WITH totals AS (
+            SELECT DRILLHOLE, COUNT(DISTINCT UPLOAD_ID) AS UPLOADS, COUNT(*) AS RECORDS, MAX(UPLOADED_AT) AS LAST_UPLOADED_AT
+            FROM {SppCt007Database.Table}
+            WHERE DRILLHOLE = @Drillhole
+            GROUP BY DRILLHOLE
+        ), latest AS (
+            SELECT TOP (1) DRILLHOLE, PROJECT, CAMPAIGN, OPERATOR, NOTES
+            FROM {SppCt007Database.Table}
+            WHERE DRILLHOLE = @Drillhole
+            ORDER BY UPLOADED_AT DESC, UPLOAD_ID DESC
+        )
+        SELECT t.DRILLHOLE, l.PROJECT, l.CAMPAIGN, t.UPLOADS, t.RECORDS, t.LAST_UPLOADED_AT, l.OPERATOR, l.NOTES
+        FROM totals t
+        JOIN latest l ON l.DRILLHOLE = t.DRILLHOLE;
+        """;
+
     private const string RecordsQuery = $"""
         SELECT TOP (@Limit)
                SOURCE_SESSION_ID, CAPTURE_NO, START_TIME, END_TIME, SAMPLE_COUNT,
@@ -42,15 +60,22 @@ public sealed class UploadedMeasurementRepository(IConfiguration configuration) 
             "variable, or run: dotnet user-secrets set ConnectionStrings:DefaultConnection \"...\" (Backend README).");
 
     public Task<IReadOnlyList<UploadedDrillholeResponse>> GetDrillholesAsync(CancellationToken cancellationToken) =>
-        QueryAsync(DrillholesQuery, _ => { }, reader => new UploadedDrillholeResponse(
-            HoleId: reader.GetString(0),
-            ProjectCode: reader.IsDBNull(1) ? "" : reader.GetString(1),
-            Campaign: reader.IsDBNull(2) ? "" : reader.GetString(2),
-            UploadCount: reader.GetInt32(3),
-            RecordCount: reader.GetInt32(4),
-            LastUploadedAt: reader.GetDateTimeOffset(5),
-            Operator: reader.IsDBNull(6) ? "" : reader.GetString(6),
-            Notes: reader.IsDBNull(7) ? "" : reader.GetString(7)), cancellationToken);
+        QueryAsync(DrillholesQuery, _ => { }, ReadSummary, cancellationToken);
+
+    public async Task<UploadedDrillholeResponse?> GetDrillholeAsync(string drillhole, CancellationToken cancellationToken) =>
+        (await QueryAsync(DrillholeQuery,
+            parameters => parameters.Add("@Drillhole", SqlDbType.NVarChar, 100).Value = drillhole,
+            ReadSummary, cancellationToken)).FirstOrDefault();
+
+    private static UploadedDrillholeResponse ReadSummary(SqlDataReader reader) => new(
+        HoleId: reader.GetString(0),
+        ProjectCode: reader.IsDBNull(1) ? "" : reader.GetString(1),
+        Campaign: reader.IsDBNull(2) ? "" : reader.GetString(2),
+        UploadCount: reader.GetInt32(3),
+        RecordCount: reader.GetInt32(4),
+        LastUploadedAt: reader.GetDateTimeOffset(5),
+        Operator: reader.IsDBNull(6) ? "" : reader.GetString(6),
+        Notes: reader.IsDBNull(7) ? "" : reader.GetString(7));
 
     public Task<IReadOnlyList<UploadedRecordResponse>> GetRecordsAsync(string drillhole, int limit, CancellationToken cancellationToken) =>
         QueryAsync(RecordsQuery, parameters =>

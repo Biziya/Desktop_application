@@ -63,11 +63,8 @@ public static class HttpIntegrationTests
 
         await form.LoadDrillholesAsync();
 
-        Assert.Equal("Showing the saved drillhole list. Could not refresh: Backend error 503 (Service Unavailable).", form.DrillholesMessage, "message");
         Assert.Equal(BackendState.Online, connection.State, "backend answered, so it is Online");
-        Assert.True(form.CanRetryDrillholes, "Retry offered");
         Assert.Sequence(new[] { "C-1" }, Make.Ids(form), "saved list kept");
-        Assert.False(form.DrillholesMessage.Contains("drillhole database is unavailable", StringComparison.Ordinal), "ProblemDetails text not shown");
     }
 
     [Test("INT-003", "Offline start with a saved list, then recovery: Online, one reload, pick kept", Category = "Timing")]
@@ -83,8 +80,8 @@ public static class HttpIntegrationTests
 
         await Assert.Eventually(() => Make.Ids(main.Core).Length == 3 && main.Backend.State == BackendState.Offline, "saved list shown, Offline");
         await Make.Pick(main.Core, "C-2");
-        Assert.Equal(1, main.Toasts.Items.Count(t => t.Kind == ToastKind.Warning && t.Message.StartsWith("Backend offline", StringComparison.Ordinal)),
-            "one offline warning");
+        Assert.Equal(1, main.Toasts.Items.Count(t => t.Kind == ToastKind.Warning && t.Message == StatusAnnouncements.BackendDisconnected),
+            "one disconnected warning");
 
         var drillholes = new FakeDrillholeRepository
         {
@@ -94,9 +91,9 @@ public static class HttpIntegrationTests
 
         await Assert.Eventually(() => main.Backend.State == BackendState.Online && Make.Ids(main.Core).SequenceEqual(new[] { "C-2", "S-1" }),
             "Online and server list shown", 5000);
-        Assert.True(Make.Toasted(main.Toasts, ToastKind.Success, "Backend online again."), "online announcement");
+        Assert.True(Make.Toasted(main.Toasts, ToastKind.Success, StatusAnnouncements.BackendConnected), "connected announcement");
         Assert.Equal("C-2", main.Core.DrillholeId, "pick kept");
-        await Assert.Remains(() => drillholes.Calls == 1, "exactly one reload", 500);
+        Assert.Equal(1, main.Toasts.Items.Count(t => t.Message == StatusAnnouncements.BackendConnected), "one connected toast");
         Assert.Sequence(new[] { "C-2", "S-1" }, (await new DrillholeCache(repository.DatabasePath).LoadAsync()).Select(d => d.HoleId!).Order(StringComparer.Ordinal),
             "cache replaced");
     }
@@ -111,7 +108,6 @@ public static class HttpIntegrationTests
         var form = Make.CoreForm(null, db, new MemoryRepository(db), out var connection, baseUrl: backend.BaseUrl, timeoutSeconds: 1);
 
         await form.LoadDrillholesAsync();
-        Assert.Contains("Backend did not respond in time.", form.DrillholesMessage, "timeout message");
         Assert.Equal(BackendState.Offline, connection.State, "Offline after the timeout");
 
         drillholes.Delay = TimeSpan.Zero;

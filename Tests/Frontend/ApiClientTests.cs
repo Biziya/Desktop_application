@@ -205,7 +205,7 @@ public static class ApiClientTests
         Assert.Equal(BackendState.Offline, manual.State, "refused probe");
     }
 
-    [Test("FE-007", "CameOnline reloads the drillhole list only after a failed load")]
+    [Test("FE-007", "A failed first load: Offline, empty list; the next silent fetch after recovery fills it; the probe alone fetches nothing")]
     public static async Task ReloadAfterRecovery()
     {
         using var folder = new TestFolder();
@@ -215,18 +215,14 @@ public static class ApiClientTests
         await form.LoadDrillholesAsync();
         Assert.Equal(1, failing.Calls(DrillholesClient.Path), "first load");
         Assert.Equal(BackendState.Offline, connection.State, "offline after the failed load");
+        Assert.Equal(0, Make.Ids(form).Length, "nothing to show yet");
+
         failing.Offline = false;
         await connection.CheckNowAsync();
-        await Assert.Eventually(() => failing.Calls(DrillholesClient.Path) == 2 && Make.Ids(form).Length == 3, "reload after coming online");
+        await Assert.Remains(() => failing.Calls(DrillholesClient.Path) == 1, "coming online does not fetch by itself", 100);
 
-        var healthy = new StubBackend();
-        var other = Make.CoreForm(healthy, folder.Path("b.db"), new MemoryRepository(folder.Path("b.db")), out var otherConnection);
-        await other.LoadDrillholesAsync();
-        healthy.Offline = true;
-        await otherConnection.CheckNowAsync();
-        healthy.Offline = false;
-        await otherConnection.CheckNowAsync();
-        await Assert.Remains(() => healthy.Calls(DrillholesClient.Path) == 1, "no reload when the last load succeeded");
+        await form.LoadDrillholesAsync(); // the next silent fetch
+        Assert.Sequence(new[] { "DH-001", "DH-002", "DH-003" }, Make.Ids(form), "list after recovery");
     }
 
     [Test("FE-008", "Background polling stops after MainViewModel.Dispose", Category = "Timing")]

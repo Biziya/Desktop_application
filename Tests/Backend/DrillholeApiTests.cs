@@ -135,7 +135,7 @@ public static class DrillholeApiTests
         var paths = document.RootElement.GetProperty("paths");
 
         Assert.Sequence(new[] { "/api/core-information/bluetooth-device", "/api/core-information/drillholes", "/api/core-information/sqlite-database",
-                "/api/measurements/upload", "/api/measurements/uploaded/drillholes", "/api/measurements/uploaded/records" },
+                "/api/measurements/upload", "/api/measurements/uploaded/drillhole", "/api/measurements/uploaded/drillholes", "/api/measurements/uploaded/records" },
             paths.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal), "paths");
 
         // The Upload Data endpoint is covered by MeasurementUploadApiTests (BE-050…), the Data Viewer ones by BE-DV-*.

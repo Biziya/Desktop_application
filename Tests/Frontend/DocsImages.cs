@@ -145,7 +145,7 @@ public static class DocsImages
             await SnapPage(window, output, "upload-data", "Upload Data");
 
             main.ShowPage(main.DataViewer);
-            await main.DataViewer.RefreshAsync();
+            await main.DataViewer.LoadAsync();
             main.DataViewer.PickedDrillhole = main.DataViewer.DrillholeOptions[0];
             await Assert.Eventually(() => main.DataViewer.Results.Count > 0, "uploaded rows");
             main.Toasts.Items.Clear();

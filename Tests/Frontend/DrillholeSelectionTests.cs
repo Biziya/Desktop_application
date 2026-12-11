@@ -26,8 +26,6 @@ public static class DrillholeSelectionTests
 
         Assert.Sequence(new[] { "DH-001", "DH-002" }, Make.Ids(form), "server list");
         Assert.Sequence(new[] { "DH-001", "DH-002" }, (await new DrillholeCache(db).LoadAsync()).Select(d => d.HoleId).Order(), "cache");
-        Assert.Equal("", form.DrillholesMessage, "message");
-        Assert.False(form.CanRetryDrillholes, "Retry offered");
     }
 
     [Test("FE-010", "A failed refresh keeps the list, the pick and the form values")]
@@ -45,14 +43,10 @@ public static class DrillholeSelectionTests
 
         backend.DrillholesStatus = HttpStatusCode.ServiceUnavailable;
         await form.LoadDrillholesAsync();
-        Assert.True(form.DrillholesMessage.StartsWith("Showing the saved drillhole list. Could not refresh:", StringComparison.Ordinal),
-            $"503 message ({form.DrillholesMessage})");
-        Assert.Contains("503", form.DrillholesMessage, "503 message");
-        Assert.True(form.CanRetryDrillholes, "Retry offered after 503");
+        Assert.Equal(3, Make.Ids(form).Length, "list kept after a 503");
 
         backend.Offline = true;
         await form.LoadDrillholesAsync();
-        Assert.Contains("Backend is offline.", form.DrillholesMessage, "offline message");
 
         Assert.Sequence(new[] { "DH-001", "DH-002", "DH-003" }, Make.Ids(form), "options");
         Assert.Equal("DH-001", form.DrillholeId, "pick");
@@ -73,14 +67,12 @@ public static class DrillholeSelectionTests
         await form.LoadDrillholesAsync();
 
         Assert.Sequence(new[] { "A-1", "A-2", "A-3" }, Make.Ids(form), "saved list kept");
-        Assert.Equal("The backend returned no drillholes; showing the saved list.", form.DrillholesMessage, "message");
         Assert.Equal(3, (await new DrillholeCache(db).LoadAsync()).Count, "cache kept");
 
         var empty = folder.Path("empty.db");
         var bare = Make.CoreForm(new StubBackend { DrillholesJson = "[]" }, empty, new MemoryRepository(empty), out _);
         await bare.LoadDrillholesAsync();
         Assert.Equal(0, Make.Ids(bare).Length, "no entries without a saved list");
-        Assert.Equal("The backend returned no drillholes.", bare.DrillholesMessage, "message without a saved list");
     }
 
     [Test("FE-012", "Overlapping load requests share one request")]
@@ -93,12 +85,10 @@ public static class DrillholeSelectionTests
         await Assert.Eventually(() => backend.Calls(DrillholesClient.Path) == 1, "first request sent");
 
         var a = form.LoadDrillholesAsync();
-        form.RefreshDrillholesCommand.Execute(null);
         var b = form.LoadDrillholesAsync();
-        Assert.True(ReferenceEquals(a, b), "the running load is returned");
 
         backend.HoldDrillholes!.SetResult();
-        await a;
+        await Task.WhenAll(a, b);
         Assert.Equal(1, backend.Calls(DrillholesClient.Path), "drillhole requests");
     }
 

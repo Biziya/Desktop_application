@@ -28,10 +28,11 @@ public sealed class Toast(ToastKind kind, string message, TimeSpan duration)
 public sealed class ToastService
 {
     public static readonly TimeSpan ShortDuration = TimeSpan.FromSeconds(3);
-    public static readonly TimeSpan ErrorDuration = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan WarningDuration = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan ErrorDuration = TimeSpan.FromSeconds(6);
 
-    // At most this many toasts at once; the oldest goes first.
-    private const int MaxVisible = 4;
+    // At most this many toasts at once, newest first; the oldest goes first.
+    public const int MaxVisible = 3;
 
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
 
@@ -60,7 +61,12 @@ public sealed class ToastService
 
     public void Error(string message) => Show(ToastKind.Error, message);
 
-    public static TimeSpan DurationOf(ToastKind kind) => kind == ToastKind.Error ? ErrorDuration : ShortDuration;
+    public static TimeSpan DurationOf(ToastKind kind) => kind switch
+    {
+        ToastKind.Error => ErrorDuration,
+        ToastKind.Warning => WarningDuration,
+        _ => ShortDuration
+    };
 
     public void Show(ToastKind kind, string message)
     {
@@ -72,11 +78,11 @@ public sealed class ToastService
 
         while (Items.Count >= MaxVisible)
         {
-            Dismiss(Items[0]);
+            Dismiss(Items[^1]);
         }
 
         var toast = new Toast(kind, message, DurationOf(kind));
-        Items.Add(toast);
+        Items.Insert(0, toast);
         _ = ExpireAsync(toast);
     }
 

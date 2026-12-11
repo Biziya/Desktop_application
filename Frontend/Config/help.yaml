@@ -80,14 +80,16 @@ pages:
         does: The drillhole was created on this laptop. It is not in the central drillhole list.
       - control: Bluetooth device
         does: Choose which CT007 device to connect to over Bluetooth.
+      - control: Refresh
+        does: Loads the drillhole list again. It also updates by itself every few seconds.
       - control: Retry
-        does: Loads the drillhole list again, or checks the device or database again.
+        does: Checks the device or database again.
       - control: Select Database / Change Database
         does: Pick the CT008 database yourself if the app can't find it.
         marker: 7
     troubleshooting:
       - problem: The drillhole is not in the list.
-        fix: Choose New and create it. If you were offline, press Retry under Drillhole.
+        fix: Choose New and create it. If you were offline, press Refresh next to Operator.
       - problem: Save & Continue is greyed out.
         fix: Fill Drillhole, Project and Campaign. In New, all three are required.
       - problem: The drillhole can't be changed.
@@ -290,10 +292,10 @@ pages:
       - Press Refresh to load the latest uploads.
     items:
       - control: Drillhole
-        does: Type part of the ID, then pick it. Only drillholes with uploads are listed.
+        does: Type part of the ID, then pick it. One without uploads shows an empty table.
         marker: 1
       - control: Refresh
-        does: Loads the latest data again.
+        does: Loads the drillhole list and the chosen drillhole's data again.
         marker: 2
       - control: Project / Campaign
         does: Project and campaign of the chosen drillhole.
@@ -301,13 +303,13 @@ pages:
       - control: Table
         does: All uploaded readings for that drillhole, by depth.
         marker: 4
-      - control: Retry
-        does: Tries again to load the drillhole list from the server.
     troubleshooting:
       - problem: The drillhole is not in the list.
-        fix: Only drillholes with uploads are listed. Upload its CSV first.
+        fix: Press Refresh. A drillhole created on another laptop is only listed on that laptop.
+      - problem: The table stays empty.
+        fix: Nothing was uploaded for this drillhole yet. Upload its CSV first.
       - problem: The list can't be loaded.
-        fix: Check that you are online, then press Retry.
+        fix: Check that you are online, then press Refresh.
       - problem: New rows are missing.
         fix: Press Refresh.
 

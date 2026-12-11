@@ -32,7 +32,13 @@ public partial class MainWindow : Window
 
         // Esc that a page control did not use (it bubbled back up unhandled) closes Help too.
         AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(OnUnhandledEscape));
+
+        // The drillhole list is not fetched while the window is minimised or hidden.
+        StateChanged += (_, _) => UpdateVisibility();
+        IsVisibleChanged += (_, _) => UpdateVisibility();
     }
+
+    private void UpdateVisibility() => viewModel.SetWindowVisible(IsVisible && WindowState != WindowState.Minimized);
 
     /// <summary>The Help drawer (an overlay of this window).</summary>
     public HelpDrawer HelpDrawer => HelpOverlay;

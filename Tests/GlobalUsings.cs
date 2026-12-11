@@ -16,6 +16,7 @@ global using Frontend.Pages.CoreInformation;
 global using Frontend.Pages.CoreInformation.DrillholeInformation;
 global using Frontend.Pages.Measurement;
 global using Frontend.Pages.Measurement.Table;
+global using Frontend.Shared.Drillholes;
 global using Frontend.Shared.Infrastructure;
 global using Frontend.Shared.Models;
 global using Frontend.ViewModels;

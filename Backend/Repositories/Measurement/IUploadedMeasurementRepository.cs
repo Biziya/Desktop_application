@@ -9,6 +9,10 @@ public interface IUploadedMeasurementRepository
 
     /// <exception cref="UploadTablesMissingException" />
     Task<IReadOnlyList<UploadedRecordResponse>> GetRecordsAsync(string drillhole, int limit, CancellationToken cancellationToken);
+
+    /// <summary>One drillhole's latest-upload details, or null when it has no uploads.</summary>
+    /// <exception cref="UploadTablesMissingException" />
+    Task<UploadedDrillholeResponse?> GetDrillholeAsync(string drillhole, CancellationToken cancellationToken);
 }
 
 /// <summary>The migration 001_CreateSppCt007.sql has not been run.</summary>
