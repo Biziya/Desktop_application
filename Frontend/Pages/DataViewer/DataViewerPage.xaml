@@ -14,12 +14,7 @@
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="{Binding HoleId}" FontWeight="SemiBold"/>
                 <TextBlock Text="{Binding Details}" Foreground="{StaticResource Muted}" Margin="10,0,0,0"/>
-                <Border Margin="8,0,0,0" Padding="5,0" CornerRadius="3" BorderThickness="1"
-                        BorderBrush="{StaticResource Muted}" VerticalAlignment="Center"
-                        AutomationProperties.HelpText="{StaticResource LocalTagHelpText}"
-                        Visibility="{Binding IsLocal, Converter={StaticResource BoolVisibility}}">
-                    <TextBlock Text="{StaticResource LocalTagLabel}" FontSize="11" Foreground="{StaticResource Muted}"/>
-                </Border>
+                <TextBlock Text="{Binding RowsText, StringFormat='· {0}'}" Foreground="{StaticResource Muted}" Margin="6,0,0,0"/>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>

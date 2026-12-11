@@ -1,30 +1,30 @@
 using System.Globalization;
 using Frontend.Api.Measurements;
-using Frontend.Pages.CoreInformation.DrillholeInformation;
 using Frontend.Pages.Measurement;
-using Frontend.Shared.Drillholes;
 using Frontend.Shared.Infrastructure;
 
 namespace Frontend.Pages.DataViewer;
 
 /// <summary>
-/// Data Viewer page: read-only view of uploaded measurements, by drillhole. The dropdown is the shared drillhole list
-/// (<see cref="DrillholeSync"/>, updated silently while the page is open); picking a drillhole loads that one
-/// drillhole's uploaded data. Problems are reported only as toasts.
+/// Data Viewer page: read-only view of uploaded measurements, by drillhole. The dropdown lists only drillholes with
+/// uploaded data (<see cref="UploadedDrillholeList"/>, updated silently every 5 s while the page is open, without
+/// disturbing an open dropdown, the selection or the typed text); picking a drillhole loads that one drillhole's
+/// uploaded data. Problems are reported only as toasts.
 /// </summary>
 public sealed class DataViewerViewModel : ObservableObject, INavigationAware
 {
     public const string PickText = "Pick a drillhole to see its uploaded measurements.";
     public const string LoadingText = "Loading measurements…";
     public const string NoDataText = "No uploaded measurements for this drillhole yet.";
+    public const string NoUploadsText = "No uploaded data yet. Upload measurements from the Upload Data page to see them here.";
 
     /// <summary>Limit for one drillhole's measurements.</summary>
     public static readonly TimeSpan MeasurementsTimeout = TimeSpan.FromSeconds(10);
 
     private readonly UploadedMeasurementsClient client;
-    private readonly DrillholeSync sync;
+    private readonly UploadedDrillholeList list;
     private string drillholeSearch = "";
-    private DrillholeOption? pickedDrillhole;
+    private UploadedDrillholeOption? pickedDrillhole;
     private string shownHoleId = "";
     private UploadedDrillhole? summary;
     private string? recordOperator;
@@ -32,22 +32,23 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
     private int loadVersion;
     private CancellationTokenSource? loads;
     private bool widening;
+    private bool syncingList;
 
-    public DataViewerViewModel(UploadedMeasurementsClient client, DrillholeSync sync, ToastService? toasts = null,
+    public DataViewerViewModel(UploadedMeasurementsClient client, UploadedDrillholeList list, ToastService? toasts = null,
         Func<TimeSpan, CancellationToken, Task>? refreshDelay = null)
     {
         this.client = client;
-        this.sync = sync;
+        this.list = list;
         Toasts = toasts ?? new ToastService();
-        RefreshCommand = new ManualRefresh(RefreshAsync, Toasts, refreshDelay);
-        sync.ListChanged += OnListChanged;
+        RefreshCommand = new ManualRefresh(RefreshAsync, Toasts, refreshDelay, SuccessMessage);
+        list.ListChanged += OnListChanged;
         Filter();
     }
 
     public ToastService Toasts { get; }
 
-    /// <summary>Drillholes matching the search text (all of them when it is empty or is the shown Hole ID).</summary>
-    public BulkObservableCollection<DrillholeOption> DrillholeOptions { get; } = [];
+    /// <summary>Drillholes with uploaded data matching the search text (all of them when it is empty or is the shown Hole ID).</summary>
+    public BulkObservableCollection<UploadedDrillholeOption> DrillholeOptions { get; } = [];
 
     /// <summary>The shown drillhole's rows (MeasurementGrid binds Results).</summary>
     public BulkObservableCollection<MeasurementResult> Results { get; } = [];
@@ -60,7 +61,8 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
         get => drillholeSearch;
         set
         {
-            if (Set(ref drillholeSearch, value ?? ""))
+            // While a new list re-orders the dropdown, it may report "" for a moment: not the user's typing.
+            if (!syncingList && Set(ref drillholeSearch, value ?? ""))
             {
                 Filter();
             }
@@ -68,12 +70,13 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
     }
 
     /// <summary>The dropdown selection. Picking a drillhole loads it; typing (which clears the selection) keeps the table.</summary>
-    public DrillholeOption? PickedDrillhole
+    public UploadedDrillholeOption? PickedDrillhole
     {
         get => pickedDrillhole;
         set
         {
-            if (Set(ref pickedDrillhole, value) && value is { IsHeader: false } && value.HoleId != shownHoleId)
+            // While a new list re-orders the dropdown, it reports null for a moment: the pick is kept.
+            if (!syncingList && Set(ref pickedDrillhole, value) && value is not null && value.HoleId != shownHoleId)
             {
                 _ = ShowAsync(value.HoleId, announce: true);
             }
@@ -112,22 +115,32 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
         }
     }
 
-    public string EmptyText => shownHoleId.Length == 0 ? PickText : isLoading ? LoadingText : NoDataText;
+    /// <summary>Nothing shown: "no uploaded data yet" once the backend said so, else "pick a drillhole".</summary>
+    public string EmptyText => shownHoleId.Length == 0 ? list.IsKnownEmpty ? NoUploadsText : PickText
+        : isLoading ? LoadingText : NoDataText;
 
-    private Api.CoreInformation.Drillholes.DrillholeResponse? Listed => sync.Catalog.Find(shownHoleId);
+    private UploadedDrillholeOption? Listed => list.Find(shownHoleId);
+
+    public static string SuccessMessage(int count) =>
+        $"Data refreshed — {count.ToString(CultureInfo.CurrentCulture)} drillhole{(count == 1 ? "" : "s")} with data";
+
+    public static string NoLongerUploadedMessage(string holeId) => $"{holeId} no longer has uploaded data";
 
     public void OnShown()
     {
         Filter();
-        sync.Activate(this);
+        list.SetPageShown(true);
     }
 
-    public void OnHidden() => sync.Deactivate(this);
+    public void OnHidden() => list.SetPageShown(false);
 
-    /// <summary>The saved list, then one fetch (tests, and the first opening).</summary>
+    /// <summary>The window was minimised or hidden (false) or came back (true): the list polling follows.</summary>
+    public void SetWindowVisible(bool visible) => list.SetWindowVisible(visible);
+
+    /// <summary>One fetch of the list (tests, and the documentation pictures).</summary>
     public async Task LoadAsync()
     {
-        await sync.LoadAsync();
+        await list.FetchAsync();
         Filter();
     }
 
@@ -159,14 +172,13 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
         return rows;
     }
 
-    // Refresh click: the list and the local drillholes again, and the shown drillhole's measurements, side by side.
+    // Refresh click: the list again, and the shown drillhole's measurements, side by side.
     private async Task<RefreshOutcome> RefreshAsync(CancellationToken token)
     {
-        var list = sync.RefreshAsync(token);
+        var listed = list.RefreshAsync(token);
         var measurements = shownHoleId.Length > 0 ? ShowAsync(shownHoleId, announce: false) : Task.FromResult(true);
-        var outcome = await list;
+        var outcome = await listed;
         var loaded = await measurements;
-        Filter();
         return outcome with { BackendOk = outcome.BackendOk && loaded };
     }
 
@@ -271,23 +283,32 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
         return loads.Token;
     }
 
-    // The silent list sync: the dropdown only (the table is never reloaded by it).
+    // A new list (5 s tick or Refresh): the dropdown only; the table is never reloaded by it. A picked drillhole that
+    // is no longer listed is announced once and unpicked; its table stays.
     private void OnListChanged()
     {
-        Filter();
+        if (pickedDrillhole is { } picked && list.Find(picked.HoleId) is null)
+        {
+            PickedDrillhole = null;
+            Toasts.Information(NoLongerUploadedMessage(picked.HoleId));
+        }
+
+        Filter(fromList: true);
         Changed(nameof(Project));
         Changed(nameof(Campaign));
+        Changed(nameof(EmptyText));
     }
 
-    private void Filter()
+    private void Filter(bool fromList = false)
     {
         var text = DrillholeSearch.Trim();
         var picked = PickedDrillhole?.HoleId ?? shownHoleId;
-        var wanted = sync.Catalog.Options([], text, picked).Entries.Where(o => !o.IsHeader).ToList();
+        var showAll = text.Length == 0 || string.Equals(text, picked, StringComparison.OrdinalIgnoreCase);
+        var wanted = list.Items.Where(o => showAll || o.HoleId.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
 
         // A pick sets the text to its Hole ID while the dropdown is still selecting; widening its list in the middle of
         // that can make the selection jump. The list widens back to every drillhole just after.
-        if (text.Length > 0 && text == PickedDrillhole?.HoleId && wanted.Count > DrillholeOptions.Count &&
+        if (!fromList && text.Length > 0 && text == PickedDrillhole?.HoleId && wanted.Count > DrillholeOptions.Count &&
             SynchronizationContext.Current is { } ui)
         {
             if (!widening)
@@ -299,7 +320,7 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
 
                     if (DrillholeSearch.Trim() == text)
                     {
-                        DrillholeOptions.SyncTo(sync.Catalog.Options([], text, text).Entries.Where(o => !o.IsHeader).ToList());
+                        DrillholeOptions.SyncTo(list.Items);
                     }
                 }, null);
             }
@@ -307,8 +328,32 @@ public sealed class DataViewerViewModel : ObservableObject, INavigationAware
             return;
         }
 
-        // Unchanged: nothing happens, so an open dropdown, its selection and the typed text are left alone.
-        DrillholeOptions.SyncTo(wanted);
+        if (!fromList)
+        {
+            DrillholeOptions.SyncTo(wanted);
+            return;
+        }
+
+        // Unchanged: nothing happens, so an open dropdown, its selection and the typed text are left alone. Moved (a
+        // new upload puts a drillhole on top): the dropdown briefly drops the moved pick and may clear its text; both
+        // are ignored meanwhile and put back after.
+        syncingList = true;
+        bool moved;
+
+        try
+        {
+            moved = DrillholeOptions.SyncTo(wanted);
+        }
+        finally
+        {
+            syncingList = false;
+        }
+
+        if (moved)
+        {
+            Changed(nameof(PickedDrillhole));
+            Changed(nameof(DrillholeSearch));
+        }
     }
 
     private static long ToMillimetres(decimal metres) => (long)Math.Round(metres * 1000m, MidpointRounding.AwayFromZero);

@@ -27,6 +27,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly ApiClient api;
     private readonly StatusAnnouncements announcements;
     private readonly DataRetention? retention;
+    private readonly UploadedDrillholeList uploadedDrillholes;
     private readonly CancellationTokenSource lifetime = new();
     private ObservableObject currentPage;
     private bool isSidebarCollapsed;
@@ -92,7 +93,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             liveCps: liveCps ?? (captureService is null ? new GammaGuardLiveCps(captureDevices) : null));
         UploadData = new UploadDataViewModel(new MeasurementUploadClient(api), dialogs, Toasts);
 
-        // One drillhole list for Core Information and Data Viewer, fetched silently while either is on screen.
+        // The full drillhole list for Core Information, fetched silently while it is on screen.
         Drillholes = new DrillholeSync(new DrillholesClient(api), new DrillholeCache(repository.DatabasePath));
         Backend.CameOnline += Drillholes.BackendCameOnline;
         Core = new CoreInformationViewModel(
@@ -115,7 +116,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             retention = new DataRetention(repository.DatabasePath, retentionSettings);
         }
 
-        DataViewer = new DataViewerViewModel(new UploadedMeasurementsClient(api), Drillholes, Toasts);
+        // Data Viewer has its own list: only drillholes with uploaded data, every 5 s while it is on screen.
+        var uploaded = new UploadedMeasurementsClient(api);
+        uploadedDrillholes = new UploadedDrillholeList(uploaded);
+        DataViewer = new DataViewerViewModel(uploaded, uploadedDrillholes, Toasts);
 
         // While measuring, the drillhole cannot be changed or cleared (Stop first).
         Measurement.PropertyChanged += (_, e) =>
@@ -162,11 +166,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public DeviceStatusMonitor Devices { get; }
 
-    /// <summary>The drillhole list shared by Core Information and Data Viewer.</summary>
+    /// <summary>The full drillhole list (Core Information).</summary>
     public DrillholeSync Drillholes { get; }
 
-    /// <summary>The window was minimised or hidden (false) or is back (true): the drillhole sync pauses meanwhile.</summary>
-    public void SetWindowVisible(bool visible) => Drillholes.SetWindowVisible(visible);
+    /// <summary>The window was minimised or hidden (false) or is back (true): the drillhole lists pause meanwhile.</summary>
+    public void SetWindowVisible(bool visible)
+    {
+        Drillholes.SetWindowVisible(visible);
+        DataViewer.SetWindowVisible(visible);
+    }
 
     public ToastService Toasts { get; }
 
@@ -249,6 +257,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Monitoring.Dispose();
         Measurement.Dispose();
         Drillholes.Dispose();
+        uploadedDrillholes.Dispose();
         announcements.Dispose();
         Devices.Dispose();
         Backend.Dispose();

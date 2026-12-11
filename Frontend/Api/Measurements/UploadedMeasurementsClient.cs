@@ -68,8 +68,10 @@ public sealed class UploadedMeasurementsClient(ApiClient api)
     }
 
     // The backend's problem text ("tables not created yet", "database unavailable") is written for users.
-    public Task<ApiResult<IReadOnlyList<UploadedDrillhole>>> GetDrillholesAsync(CancellationToken cancellationToken) =>
-        api.GetAsync<IReadOnlyList<UploadedDrillhole>>(DrillholesPath, cancellationToken, showProblemDetail: true);
+    // Only drillholes with at least one uploaded row (grouped on the backend); no rows are sent.
+    public Task<ApiResult<IReadOnlyList<UploadedDrillhole>>> GetDrillholesAsync(CancellationToken cancellationToken,
+        TimeSpan? timeout = null) =>
+        api.GetAsync<IReadOnlyList<UploadedDrillhole>>(DrillholesPath, cancellationToken, showProblemDetail: true, timeout: timeout);
 
     public Task<ApiResult<IReadOnlyList<UploadedRecord>>> GetRecordsAsync(string drillhole, CancellationToken cancellationToken) =>
         api.GetAsync<IReadOnlyList<UploadedRecord>>($"{RecordsPath}?drillhole={Uri.EscapeDataString(drillhole)}", cancellationToken,

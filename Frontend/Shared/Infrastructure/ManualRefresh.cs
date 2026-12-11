@@ -22,15 +22,18 @@ public sealed class ManualRefresh : ObservableObject, ICommand
     private readonly Func<CancellationToken, Task<RefreshOutcome>> work;
     private readonly ToastService toasts;
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
+    private readonly Func<int, string> successMessage;
     private bool isRunning;
 
     /// <param name="delay">Replaceable in tests.</param>
+    /// <param name="successMessage">The success toast for a count (default <see cref="SuccessMessage"/>).</param>
     public ManualRefresh(Func<CancellationToken, Task<RefreshOutcome>> work, ToastService toasts,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null, Func<int, string>? successMessage = null)
     {
         this.work = work;
         this.toasts = toasts;
         this.delay = delay ?? Task.Delay;
+        this.successMessage = successMessage ?? SuccessMessage;
     }
 
     public event EventHandler? CanExecuteChanged;
@@ -103,7 +106,7 @@ public sealed class ManualRefresh : ObservableObject, ICommand
         switch (outcome)
         {
             case { BackendOk: true }:
-                toasts.Success(SuccessMessage(outcome.Count));
+                toasts.Success(successMessage(outcome.Count));
                 break;
             case { LocalOk: true }:
                 toasts.Warning(BackendFailedMessage);
