@@ -5,16 +5,6 @@ Accept: application/json
 
 ###
 
-GET {{Backend_HostAddress}}/api/core-information/bluetooth-device
-Accept: application/json
-
-###
-
-GET {{Backend_HostAddress}}/api/core-information/sqlite-database
-Accept: application/json
-
-###
-
 POST {{Backend_HostAddress}}/api/measurements/upload
 Content-Type: application/json
 Accept: application/json

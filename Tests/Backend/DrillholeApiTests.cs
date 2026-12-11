@@ -125,7 +125,7 @@ public static class DrillholeApiTests
         }
     }
 
-    [Test("BE-008", "The OpenAPI document lists the three Core Information GET endpoints and the drillhole schema")]
+    [Test("BE-008", "The OpenAPI document lists exactly the endpoints the app uses and the drillhole schema")]
     public static async Task OpenApiDocument()
     {
         await using var backend = await TestBackend.StartAsync(new FakeDrillholeRepository());
@@ -134,8 +134,7 @@ public static class DrillholeApiTests
         using var document = JsonDocument.Parse(await http.GetStringAsync(backend.BaseUrl + "/swagger/v1/swagger.json"));
         var paths = document.RootElement.GetProperty("paths");
 
-        Assert.Sequence(new[] { "/api/core-information/bluetooth-device", "/api/core-information/drillholes", "/api/core-information/sqlite-database",
-                "/api/measurements/upload", "/api/measurements/uploaded/drillhole", "/api/measurements/uploaded/drillholes", "/api/measurements/uploaded/records" },
+        Assert.Sequence(new[] { "/api/core-information/drillholes", "/api/measurements/upload", "/api/measurements/uploaded/drillhole", "/api/measurements/uploaded/drillholes", "/api/measurements/uploaded/records" },
             paths.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal), "paths");
 
         // The Upload Data endpoint is covered by MeasurementUploadApiTests (BE-050…), the Data Viewer ones by BE-DV-*.
