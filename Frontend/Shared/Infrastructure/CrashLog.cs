@@ -30,4 +30,23 @@ public static class CrashLog
             return null;
         }
     }
+
+    /// <summary>One line in Logs\app-yyyyMMdd.log, for events worth keeping that are not errors. Never throws.</summary>
+    /// <returns>The log file, or null when it could not be written.</returns>
+    public static string? Note(string message, string? folder = null, DateTime? now = null)
+    {
+        try
+        {
+            var time = now ?? DateTime.Now;
+            var directory = folder ?? DefaultFolder;
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"app-{time:yyyyMMdd}.log");
+            File.AppendAllText(path, $"{time:yyyy-MM-dd HH:mm:ss.fff}  {message}{Environment.NewLine}");
+            return path;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 }
