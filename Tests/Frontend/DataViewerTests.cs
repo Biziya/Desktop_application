@@ -3,13 +3,21 @@ using Frontend.Pages.DataViewer;
 
 namespace Ct007.Tests.FrontendTests;
 
-/// <summary>FE-DV: the Data Viewer page (uploaded measurements from the central database, through the backend).</summary>
+/// <summary>
+/// FE-DV: the Data Viewer page. The dropdown is the shared drillhole list (DrillholeSync); picking a drillhole loads that
+/// one drillhole's uploaded data; problems are only toasts.
+/// </summary>
 public static class DataViewerTests
 {
     private const string Drillholes = """
-        [{"holeId":"GTZO_0042_1","projectCode":"Gurvan","campaign":"2026","uploadCount":2,"recordCount":3,"lastUploadedAt":"2026-11-10T09:30:00+08:00",
-          "operator":"DOMAIN\\op","notes":"Core box 3 wet"},
-         {"holeId":"KHAN_0007_2","projectCode":"Khan","campaign":null,"uploadCount":1,"recordCount":1,"lastUploadedAt":"2026-11-09T15:00:00+08:00"}]
+        [{"holeId":"GTZO_0042_1","projectCode":"Gurvan","campaign":"2026"},
+         {"holeId":"KHAN_0007_2","projectCode":"Khan","campaign":"2025"},
+         {"holeId":"NONE_0001","projectCode":"Empty","campaign":"2025"}]
+        """;
+
+    private const string Summary = """
+        {"holeId":"GTZO_0042_1","projectCode":"Gurvan","campaign":"2026","uploadCount":2,"recordCount":3,"lastUploadedAt":"2026-11-10T09:30:00+08:00",
+         "operator":"DOMAIN\\op","notes":"Core box 3 wet"}
         """;
 
     // Deliberately out of depth order, and one row without device values.
@@ -25,16 +33,23 @@ public static class DataViewerTests
           "uploadId":8,"operator":"DOMAIN\\op","uploadedAt":"2026-11-10T09:30:00+08:00"}]
         """;
 
-    [Test("FE-DV-01", "Uploaded records become Measurement table rows in depth order, numbered, with depths in mm and nulls kept")]
+    private static DataViewerViewModel Viewer(ViewerStub stub, ToastService? toasts = null) =>
+        new(stub.Client, stub.Sync, toasts, Delays.Instant);
+
+    private static DrillholeOption Option(DataViewerViewModel vm, string id) => vm.DrillholeOptions.Single(o => o.HoleId == id);
+
+    [Test("FE-DV-01", "Picking a drillhole loads only its data: depth-ordered rows, Project/Campaign/Operator/Notes")]
     public static async Task RowsInDepthOrder()
     {
-        using var stub = new UploadedStub();
-        var vm = new DataViewerViewModel(stub.Client);
+        using var stub = new ViewerStub();
+        var vm = Viewer(stub);
 
-        await vm.RefreshAsync();
-        Assert.Sequence(new[] { "GTZO_0042_1", "KHAN_0007_2" }, vm.DrillholeOptions.Select(d => d.HoleId), "drillholes listed");
+        await vm.LoadAsync();
+        Assert.Sequence(new[] { "GTZO_0042_1", "KHAN_0007_2", "NONE_0001" }, vm.DrillholeOptions.Select(d => d.HoleId), "every drillhole listed");
+        Assert.Equal(0, stub.Calls(UploadedMeasurementsClient.DrillholesPath), "no uploaded data in the list call");
+        Assert.Equal(DataViewerViewModel.PickText, vm.EmptyText, "nothing picked yet");
 
-        vm.PickedDrillhole = vm.DrillholeOptions[0];
+        vm.PickedDrillhole = Option(vm, "GTZO_0042_1");
         await Assert.Eventually(() => vm.Results.Count == 3, "records load");
 
         Assert.Equal("drillhole=GTZO_0042_1", stub.LastQuery, "drillhole sent");
@@ -48,58 +63,62 @@ public static class DataViewerTests
         Assert.Equal("DOMAIN\\op", vm.Operator, "operator of the latest upload");
         Assert.Equal("Core box 3 wet", vm.Notes, "notes of the latest upload");
         Assert.Contains("2 uploads · 3 rows", vm.Summary, "summary");
-
-        vm.PickedDrillhole = vm.DrillholeOptions[1];
-        await Assert.Eventually(() => vm.Shown?.HoleId == "KHAN_0007_2", "second drillhole shown");
-        Assert.Equal("", vm.Notes, "no notes (older backend) reads empty");
-        Assert.Equal("DOMAIN\\op", vm.Operator, "no operator with the drillhole (older backend): the newest record's operator");
     }
 
-    [Test("FE-DV-02", "Search filters the uploaded drillholes; typing keeps the shown table")]
+    [Test("FE-DV-02", "Search filters the drillholes; typing keeps the shown table")]
     public static async Task SearchKeepsTable()
     {
-        using var stub = new UploadedStub();
-        var vm = new DataViewerViewModel(stub.Client);
-        await vm.RefreshAsync();
-        vm.PickedDrillhole = vm.DrillholeOptions[0];
+        using var stub = new ViewerStub();
+        var vm = Viewer(stub);
+        await vm.LoadAsync();
+        vm.PickedDrillhole = Option(vm, "GTZO_0042_1");
         await Assert.Eventually(() => vm.Results.Count == 3, "records load");
 
         vm.DrillholeSearch = "khan";
         Assert.Sequence(new[] { "KHAN_0007_2" }, vm.DrillholeOptions.Select(d => d.HoleId), "case-insensitive filter");
         vm.PickedDrillhole = null;
         Assert.Equal(3, vm.Results.Count, "table kept while typing");
-        Assert.Equal("GTZO_0042_1", vm.Shown?.HoleId, "shown drillhole kept");
+        Assert.Equal("GTZO_0042_1", vm.ShownHoleId, "shown drillhole kept");
     }
 
-    [Test("FE-DV-03", "Missing upload tables, an offline backend and no uploads each show their own message")]
+    [Test("FE-DV-03", "No uploads: empty table with the neutral text; a failed load: one error toast naming the drillhole; an older backend: rows only")]
     public static async Task States()
     {
-        using var stub = new UploadedStub();
-        var vm = new DataViewerViewModel(stub.Client);
+        using var stub = new ViewerStub();
+        var toasts = new ToastService((_, token) => Task.Delay(Timeout.Infinite, token));
+        var vm = Viewer(stub, toasts);
+        await vm.LoadAsync();
 
-        stub.Respond = () => Problem("The upload tables have not been created on the central database yet.");
-        await vm.RefreshAsync();
-        Assert.Contains("have not been created", vm.Message, "backend text shown");
-        Assert.True(vm.CanRetry, "retry offered");
+        vm.PickedDrillhole = Option(vm, "NONE_0001");
+        await Assert.Eventually(() => !vm.IsLoading, "loaded");
+        Assert.Equal(0, vm.Results.Count, "no rows");
+        Assert.Equal(DataViewerViewModel.NoDataText, vm.EmptyText, "neutral placeholder");
+        Assert.Equal("Empty", vm.Project, "project from the list");
+        Assert.Equal(0, toasts.Items.Count, "no uploads is not an error");
 
-        stub.Respond = () => throw new HttpRequestException("refused");
-        await vm.RefreshAsync();
-        Assert.Contains("Backend is offline", vm.Message, "offline");
+        stub.FailDetail = true;
+        vm.PickedDrillhole = Option(vm, "KHAN_0007_2");
+        await Assert.Eventually(() => toasts.Items.Count == 1, "error toast");
+        Assert.Equal(ToastKind.Error, toasts.Items[0].Kind, "error");
+        Assert.Equal("Couldn't load measurements for KHAN_0007_2.", toasts.Items[0].Message, "names the drillhole");
 
-        stub.Respond = () => Json("[]");
-        await vm.RefreshAsync();
-        Assert.Contains("No measurements have been uploaded yet", vm.Message, "empty");
-        Assert.False(vm.CanRetry, "no retry after success");
+        stub.FailDetail = false;
+        stub.LegacyBackend = true;
+        vm.PickedDrillhole = Option(vm, "GTZO_0042_1");
+        await Assert.Eventually(() => vm.Results.Count == 3, "rows from the records endpoint");
+        Assert.Equal("DOMAIN\\op", vm.Operator, "operator from the newest row");
+        Assert.Equal("", vm.Notes, "no notes from an older backend");
+        Assert.Equal("Gurvan", vm.Project, "project from the list");
     }
 
-    [Test("FE-DV-04", "Data Viewer page renders the Measurement table without the Delete column and without binding errors")]
+    [Test("FE-DV-04", "Data Viewer page renders the Measurement table without the Delete column, the Refresh button, no status text and no binding errors")]
     public static async Task PageRenders()
     {
         Wpf.EnsureResources();
-        using var stub = new UploadedStub();
-        var vm = new DataViewerViewModel(stub.Client);
-        await vm.RefreshAsync();
-        vm.PickedDrillhole = vm.DrillholeOptions[0];
+        using var stub = new ViewerStub();
+        var vm = Viewer(stub);
+        await vm.LoadAsync();
+        vm.PickedDrillhole = Option(vm, "GTZO_0042_1");
         await Assert.Eventually(() => vm.Results.Count == 3, "records load");
 
         var page = new DataViewerPage { DataContext = vm };
@@ -110,81 +129,99 @@ public static class DataViewerTests
         Assert.False(grid.ShowDelete, "read-only");
         Assert.Equal(System.Windows.Visibility.Collapsed, Find<System.Windows.Controls.DataGrid>(grid)!.Columns[^1].Visibility, "Delete column hidden");
         Assert.True(new MeasurementGrid().ShowDelete, "shown by default");
+        Assert.True(Find<Frontend.Shared.Controls.RefreshButton>(page) is not null, "shared Refresh button");
     }
 
-    [Test("FE-DV-05", "Switching drillholes quickly: each pick cancels the one loading, the last pick is shown, errors never escape")]
+    [Test("FE-DV-05", "Switching drillholes quickly: each pick cancels the one loading and an older answer never shows")]
     public static async Task FastSwitching()
     {
-        using var stub = new UploadedStub();
-        var vm = new DataViewerViewModel(stub.Client);
-        await vm.RefreshAsync();
-        var (a, b) = (vm.DrillholeOptions[0], vm.DrillholeOptions[1]);
-        stub.HoldRecords = true;
+        using var stub = new ViewerStub();
+        var vm = Viewer(stub);
+        await vm.LoadAsync();
+        var (a, b) = (Option(vm, "GTZO_0042_1"), Option(vm, "KHAN_0007_2"));
+        stub.HoldDetails = true;
 
         vm.PickedDrillhole = a;
         vm.PickedDrillhole = b;
-        vm.PickedDrillhole = a;
-        await Assert.Eventually(() => stub.Held.Count == 3, "three record requests");
-        Assert.True(stub.Held[0].Token.IsCancellationRequested && stub.Held[1].Token.IsCancellationRequested, "earlier requests cancelled");
-        Assert.False(stub.Held[2].Token.IsCancellationRequested, "the last one runs");
+        await Assert.Eventually(() => stub.Held.Count == 2, "two requests");
+        Assert.True(stub.Held[0].Token.IsCancellationRequested, "the first pick's request is cancelled");
+        Assert.Equal(DataViewerViewModel.LoadingText, vm.EmptyText, "table shows loading");
 
-        stub.Release(2);
-        await Assert.Eventually(() => vm.Shown?.HoleId == a.HoleId && vm.Results.Count == 3, "last pick shown");
-        Assert.False(vm.IsLoading, "loading ends");
-        Assert.Equal("", vm.Message, "no message");
-
-        stub.HoldRecords = false;
-        stub.Respond = () => throw new InvalidOperationException("boom");
-        vm.PickedDrillhole = b;
-        await Assert.Eventually(() => vm.Message.Contains("boom", StringComparison.Ordinal), "a failing load shows its message");
-        Assert.True(vm.CanRetry, "retry offered");
-        Assert.Equal(a.HoleId, vm.Shown?.HoleId, "the table shown before is kept");
-    }
-
-    [Test("FE-DV-06", "A refresh while a pick is loading reloads the picked drillhole, not the one shown before")]
-    public static async Task RefreshKeepsLatestPick()
-    {
-        using var stub = new UploadedStub();
-        var vm = new DataViewerViewModel(stub.Client);
-        await vm.RefreshAsync();
-        vm.PickedDrillhole = vm.DrillholeOptions[0];
-        await Assert.Eventually(() => vm.Results.Count == 3, "first drillhole shown");
-
-        stub.HoldRecords = true;
-        vm.PickedDrillhole = vm.DrillholeOptions[1];
-        await Assert.Eventually(() => stub.Held.Count == 1, "pick loading");
-        var refresh = vm.RefreshAsync();
-        await Assert.Eventually(() => stub.Held.Count == 2, "refresh loads records");
-        Assert.True(stub.Held[0].Token.IsCancellationRequested, "the pick's request is replaced");
-        Assert.Equal("drillhole=KHAN_0007_2", stub.Held[1].Query, "refresh loads the picked drillhole");
+        stub.Release(0); // late answer for A: ignored
+        await Task.Delay(50);
+        Assert.Equal(0, vm.Results.Count, "A's rows never shown");
 
         stub.Release(1);
-        await refresh;
-        Assert.Equal("KHAN_0007_2", vm.Shown?.HoleId, "picked drillhole shown");
+        await Assert.Eventually(() => vm.ShownHoleId == b.HoleId && !vm.IsLoading, "last pick shown");
+        Assert.Equal("Khan", vm.Project, "B's project");
     }
 
-    [Test("FE-DV-07", "A Refresh click says it worked; opening the page does not; the pick's own text does not reset the list")]
+    [Test("FE-DV-06", "The silent list sync updates the dropdown but never reloads the table or resets an unchanged list")]
+    public static async Task SyncLeavesTable()
+    {
+        using var stub = new ViewerStub();
+        var vm = Viewer(stub);
+        await vm.LoadAsync();
+        vm.PickedDrillhole = Option(vm, "GTZO_0042_1");
+        await Assert.Eventually(() => vm.Results.Count == 3, "records load");
+        var detailCalls = stub.Calls(UploadedMeasurementsClient.DrillholePath);
+
+        var changes = 0;
+        vm.DrillholeOptions.CollectionChanged += (_, _) => changes++;
+        await stub.Sync.LoadAsync();
+        Assert.Equal(0, changes, "same list: no change at all");
+
+        stub.DrillholesJson = Drillholes.Replace("]", """,{"holeId":"NEW_0001","projectCode":"P","campaign":"2026"}]""");
+        await stub.Sync.LoadAsync();
+        Assert.True(vm.DrillholeOptions.Any(o => o.HoleId == "NEW_0001"), "new drillhole listed");
+        Assert.Equal(1, changes, "one insert, no reset");
+        Assert.True(ReferenceEquals(vm.PickedDrillhole, Option(vm, "GTZO_0042_1")), "pick kept");
+        Assert.Equal(detailCalls, stub.Calls(UploadedMeasurementsClient.DrillholePath), "table not reloaded");
+        Assert.Equal(3, vm.Results.Count, "rows kept");
+    }
+
+    [Test("FE-DV-07", "Refresh: only on click, list + local + measurements again, one success toast with the count; backend down: warning")]
     public static async Task RefreshToast()
     {
-        using var stub = new UploadedStub();
+        using var stub = new ViewerStub();
         var toasts = new ToastService((_, token) => Task.Delay(Timeout.Infinite, token));
-        var vm = new DataViewerViewModel(stub.Client, toasts: toasts);
-
+        var vm = Viewer(stub, toasts);
         vm.OnShown();
-        await Assert.Eventually(() => vm.DrillholeOptions.Count == 2 && !vm.IsLoading, "page opened");
-        Assert.Equal(0, toasts.Items.Count, "no toast when the page loads by itself");
-
-        var resets = 0;
-        vm.DrillholeOptions.CollectionChanged += (_, _) => resets++;
-        vm.PickedDrillhole = vm.DrillholeOptions[0];
-        vm.DrillholeSearch = "GTZO_0042_1";
-        Assert.Equal(0, resets, "the list is not reset by the pick's text");
+        await Assert.Eventually(() => vm.DrillholeOptions.Count == 3, "page opened");
+        vm.PickedDrillhole = Option(vm, "GTZO_0042_1");
         await Assert.Eventually(() => vm.Results.Count == 3 && !vm.IsLoading, "records load");
+        Assert.Equal(0, toasts.Items.Count, "no toast when the page loads by itself");
+        var (lists, details) = (stub.Calls(DrillholesClient.Path), stub.Calls(UploadedMeasurementsClient.DrillholePath));
 
         vm.RefreshCommand.Execute(null);
-        await Assert.Eventually(() => toasts.Items.Count == 1, "toast after Refresh");
-        Assert.Equal(ToastKind.Success, toasts.Items[0].Kind, "success");
-        Assert.Equal("Refreshed: 2 uploaded drillholes. GTZO_0042_1: 3 rows.", toasts.Items[0].Message, "says what was loaded");
+        vm.RefreshCommand.Execute(null); // double-click
+        await vm.RefreshCommand.Completion;
+        Assert.Equal(lists + 1, stub.Calls(DrillholesClient.Path), "one list request");
+        Assert.Equal(details + 1, stub.Calls(UploadedMeasurementsClient.DrillholePath), "one measurement request");
+        Assert.Equal(1, toasts.Items.Count, "one toast");
+        Assert.True(Make.Toasted(toasts, ToastKind.Success, "Data refreshed — 3 drillholes"), "success with the count");
+
+        stub.Offline = true;
+        vm.RefreshCommand.Execute(null);
+        await vm.RefreshCommand.Completion;
+        Assert.True(Make.Toasted(toasts, ToastKind.Warning, ManualRefresh.BackendFailedMessage), "backend down: warning");
+        Assert.Equal(3, vm.DrillholeOptions.Count, "list kept");
+        Assert.Equal(3, vm.Results.Count, "rows kept");
+        vm.OnHidden();
+    }
+
+    [Test("FE-DV-08", "Opening the page starts the silent sync at once; leaving it stops it")]
+    public static async Task PollingFollowsPage()
+    {
+        using var stub = new ViewerStub();
+        var vm = Viewer(stub);
+
+        vm.OnShown();
+        Assert.True(stub.Sync.IsPolling, "polling while shown");
+        await Assert.Eventually(() => stub.Calls(DrillholesClient.Path) == 1, "first fetch at once");
+
+        vm.OnHidden();
+        Assert.False(stub.Sync.IsPolling, "stopped when hidden");
     }
 
     private static T? Find<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject
@@ -208,74 +245,115 @@ public static class DataViewerTests
     private static HttpResponseMessage Json(string json) =>
         new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
-    private static HttpResponseMessage Problem(string detail) =>
-        new(HttpStatusCode.ServiceUnavailable)
-        {
-            Content = new StringContent($$"""{"status":503,"detail":"{{detail}}"}""", Encoding.UTF8, "application/problem+json")
-        };
-
-    private sealed class UploadedStub : HttpMessageHandler
+    /// <summary>The backend for the Data Viewer: the drillhole list, one drillhole's data, and its rows (older endpoint).</summary>
+    private sealed class ViewerStub : HttpMessageHandler
     {
         private readonly ApiClient api;
+        private readonly TestFolder folder = new();
+        private readonly List<string> requests = [];
 
-        public UploadedStub()
+        public ViewerStub()
         {
             api = new ApiClient(new ApiSettings("http://stub.test", TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(5)), this);
             Client = new UploadedMeasurementsClient(api);
+            Sync = new DrillholeSync(new DrillholesClient(api), new DrillholeCache(folder.Path("m.db")), TimeSpan.FromMinutes(5));
         }
 
         public UploadedMeasurementsClient Client { get; }
 
-        /// <summary>Overrides every answer; null serves the drillholes and records above.</summary>
-        public Func<HttpResponseMessage>? Respond { get; set; }
+        public DrillholeSync Sync { get; }
+
+        public string DrillholesJson { get; set; } = Drillholes;
+
+        public volatile bool Offline;
+
+        /// <summary>The one-drillhole endpoint answers 503.</summary>
+        public bool FailDetail { get; set; }
+
+        /// <summary>A backend without the one-drillhole endpoint (404): the rows come from the records endpoint.</summary>
+        public bool LegacyBackend { get; set; }
 
         public string? LastQuery { get; private set; }
 
-        /// <summary>Record requests wait in <see cref="Held"/> until released (or cancelled).</summary>
-        public bool HoldRecords { get; set; }
+        /// <summary>One-drillhole requests wait in <see cref="Held"/> until released (or cancelled).</summary>
+        public bool HoldDetails { get; set; }
 
         public List<(string Query, CancellationToken Token, TaskCompletionSource<HttpResponseMessage> Answer)> Held { get; } = [];
 
-        public void Release(int index) => Held[index].Answer.TrySetResult(Json(Records));
+        public int Calls(string path) { lock (requests) return requests.Count(r => r == path); }
+
+        public void Release(int index) => Held[index].Answer.TrySetResult(Json(Detail(Held[index].Query)));
+
+        private static string Detail(string query) => query switch
+        {
+            "drillhole=GTZO_0042_1" => $$"""{"summary":{{Summary}},"records":{{Records}}}""",
+            "drillhole=KHAN_0007_2" => $$"""{"summary":null,"records":{{Records}}}""",
+            _ => """{"summary":null,"records":[]}"""
+        };
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            var path = request.RequestUri!.AbsolutePath;
+            lock (requests) requests.Add(path);
             await Task.Yield();
 
-            if (Respond is { } respond)
+            if (Offline)
             {
-                return respond();
+                throw new HttpRequestException("refused");
             }
 
-            var path = request.RequestUri!.AbsolutePath;
+            var query = Uri.UnescapeDataString(request.RequestUri.Query.TrimStart('?'));
 
-            if (path == UploadedMeasurementsClient.RecordsPath)
+            if (path == DrillholesClient.Path)
             {
-                LastQuery = Uri.UnescapeDataString(request.RequestUri.Query.TrimStart('?'));
+                return Json(DrillholesJson);
+            }
 
-                if (HoldRecords)
+            if (path == UploadedMeasurementsClient.DrillholePath)
+            {
+                LastQuery = query;
+
+                if (LegacyBackend)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
+                if (FailDetail)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                }
+
+                if (HoldDetails)
                 {
                     var answer = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
                     cancellationToken.Register(() => answer.TrySetCanceled(cancellationToken));
                     lock (Held)
                     {
-                        Held.Add((LastQuery, cancellationToken, answer));
+                        Held.Add((query, cancellationToken, answer));
                     }
 
                     return await answer.Task;
                 }
 
+                return Json(Detail(query));
+            }
+
+            if (path == UploadedMeasurementsClient.RecordsPath)
+            {
+                LastQuery = query;
                 return Json(Records);
             }
 
-            return path == UploadedMeasurementsClient.DrillholesPath ? Json(Drillholes) : new HttpResponseMessage(HttpStatusCode.NotFound);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                Sync.Dispose();
                 api.Dispose();
+                folder.Dispose();
             }
 
             base.Dispose(disposing);

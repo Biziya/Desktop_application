@@ -164,7 +164,7 @@ public static partial class GammaCoreLogUpdateTests
             ],
             ["Monitoring"] = ["State", "Open Core Information", "Take sample", "Response", "Dose rate / Coverage / HDM", "Recent readings"],
             ["Upload Data"] = ["Import CSV", "Uploading User", "Upload Data", "Delete (✕)"],
-            ["Data Viewer"] = ["Drillhole", "Refresh", "Retry"]
+            ["Data Viewer"] = ["Drillhole", "Refresh"]
         };
 
         foreach (var (title, controls) in expected)

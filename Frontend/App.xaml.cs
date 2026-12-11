@@ -17,12 +17,36 @@ public partial class App : Application
         // Velopack must run before WPF starts (it may handle install/update hooks and exit).
         VelopackApp.Build().Run();
 
+        // One copy per user, decided before any window, the device, the databases or the backend are touched.
+        instance = SingleInstance.TryAcquire();
+
+        if (instance is null)
+        {
+            if (SingleInstance.SignalExisting())
+            {
+                CrashLog.Note("Second instance detected — focusing existing window");
+                return;
+            }
+
+            // No answer: the running copy may be closing. Start once it has gone; otherwise leave it be.
+            instance = SingleInstance.TryAcquire(wait: TimeSpan.FromMilliseconds(300));
+
+            if (instance is null)
+            {
+                CrashLog.Note("Second instance detected — the running copy did not answer; exiting");
+                return;
+            }
+        }
+
         StartJitProfile();
 
         App app = new();
         app.InitializeComponent();
         app.Run();
+        instance.Dispose();
     }
+
+    private static SingleInstance? instance;
 
     // Multi-core JIT: start-up methods recorded on the previous run are compiled in the background on the next one.
     // Optional: a folder that cannot be written only loses the speed-up.
@@ -45,6 +69,19 @@ public partial class App : Application
     {
         base.OnStartup(e);
         CatchUnhandledExceptions();
+
+        // Another launch brings this window to the front. Before the window exists there is nothing to do: it comes
+        // to the front by itself when it opens.
+        if (instance is not null)
+        {
+            instance.ActivationRequested += () => Dispatcher.BeginInvoke(() =>
+            {
+                if (MainWindow is { IsLoaded: true } shown)
+                {
+                    SingleInstance.BringToFront(shown);
+                }
+            });
+        }
         MainWindow window;
 
         try

@@ -11,6 +11,9 @@ namespace Frontend.ViewModels;
 /// </summary>
 public sealed class StatusAnnouncements : IDisposable
 {
+    public const string BackendDisconnected = "Backend disconnected. Showing the last saved list.";
+    public const string BackendConnected = "Backend connected.";
+
     private readonly BackendConnection backend;
     private readonly DeviceStatusMonitor devices;
     private readonly ToastService toasts;
@@ -46,11 +49,11 @@ public sealed class StatusAnnouncements : IDisposable
 
         if (backendState == BackendState.Offline)
         {
-            toasts.Warning("Backend offline. The saved drillhole list stays available.");
+            toasts.Warning(BackendDisconnected);
         }
         else if (backendState == BackendState.Online && previous == BackendState.Offline)
         {
-            toasts.Success("Backend online again.");
+            toasts.Success(BackendConnected);
         }
     }
 

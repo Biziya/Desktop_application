@@ -20,7 +20,6 @@
     <sys:String x:Key="HelpTextProject">Project this drillhole belongs to</sys:String>
     <sys:String x:Key="HelpTextCampaign">Drilling campaign, usually the year</sys:String>
     <sys:String x:Key="HelpTextOperator">Name of the person taking measurements</sys:String>
-    <sys:String x:Key="HelpTextRetryDrillholes">Try again to load the drillhole list from the server</sys:String>
     <sys:String x:Key="HelpTextSaveAndContinue">Save and go to Measurement</sys:String>
     <sys:String x:Key="HelpTextSaveAndContinueDisabled">Fill Drillhole, Project and Campaign to continue</sys:String>
     <sys:String x:Key="HelpTextDeviceStatus">Shows whether the CT007 device is connected</sys:String>
@@ -75,5 +74,5 @@
 
     <!-- Data Viewer -->
     <sys:String x:Key="HelpTextViewerDrillhole">Type part of the ID, then pick it</sys:String>
-    <sys:String x:Key="HelpTextViewerRefresh">Load the latest uploaded data</sys:String>
+    <sys:String x:Key="HelpTextRefreshData">Refresh data</sys:String>
 </ResourceDictionary>

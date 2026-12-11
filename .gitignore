@@ -13,3 +13,6 @@ obj/
 
 # Test run output
 test-results*.csv
+
+# Word/Office lock files (created while a .docx is open)
+~$*

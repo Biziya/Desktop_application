@@ -15,11 +15,12 @@ public enum ApiStatus
 }
 
 /// <summary>Typed outcome of one request. <see cref="Value"/> is set only when <see cref="Status"/> is Ok.</summary>
-public sealed record ApiResult<T>(ApiStatus Status, T? Value, string Error)
+/// <param name="HttpStatus">The HTTP status code when the backend answered with an error status.</param>
+public sealed record ApiResult<T>(ApiStatus Status, T? Value, string Error, int? HttpStatus = null)
 {
     public bool IsOk => Status == ApiStatus.Ok;
 
     public static ApiResult<T> Ok(T value) => new(ApiStatus.Ok, value, "");
 
-    public static ApiResult<T> Failed(ApiStatus status, string error) => new(status, default, error);
+    public static ApiResult<T> Failed(ApiStatus status, string error, int? httpStatus = null) => new(status, default, error, httpStatus);
 }

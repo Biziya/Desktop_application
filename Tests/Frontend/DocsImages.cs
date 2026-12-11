@@ -145,7 +145,7 @@ public static class DocsImages
             await SnapPage(window, output, "upload-data", "Upload Data");
 
             main.ShowPage(main.DataViewer);
-            await main.DataViewer.RefreshAsync();
+            await main.DataViewer.LoadAsync();
             main.DataViewer.PickedDrillhole = main.DataViewer.DrillholeOptions[0];
             await Assert.Eventually(() => main.DataViewer.Results.Count > 0, "uploaded rows");
             main.Toasts.Items.Clear();
@@ -185,7 +185,7 @@ public static class DocsImages
             (1, "text:State"), (2, "button:Take sample"), (3, "row:Detectors"), (4, "name:Show recent readings"), (5, "text:Response")
         ],
         ["Upload Data"] = [(1, "name:Import CSV"), (2, "text:Uploading User"), (3, "name:Upload Data"), (4, "name:Delete measurement")],
-        ["Data Viewer"] = [(1, "name:Drillhole"), (2, "name:Refresh"), (3, "name:Project"), (4, "type:DataGrid")]
+        ["Data Viewer"] = [(1, "name:Drillhole"), (2, "name:Refresh data"), (3, "name:Project"), (4, "type:DataGrid")]
     };
 
     private static readonly List<string> MarkerReport = [];
@@ -301,6 +301,7 @@ public static class DocsImages
             var json = path == DrillholesClient.Path ? StubBackend.ThreeDrillholes
                 : path == UploadedMeasurementsClient.DrillholesPath ? Uploaded
                 : path == UploadedMeasurementsClient.RecordsPath ? Records()
+                : path == UploadedMeasurementsClient.DrillholePath ? $$"""{"summary":{{Uploaded.Trim()[1..^1]}},"records":{{Records()}}}"""
                 : "{}";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         }

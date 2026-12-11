@@ -40,7 +40,26 @@ public sealed class UploadedMeasurementController(IUploadedMeasurementRepository
         return await Read(() => repository.GetRecordsAsync(drillhole.Trim(), MaxRecords, cancellationToken));
     }
 
-    private async Task<ActionResult<IReadOnlyList<T>>> Read<T>(Func<Task<IReadOnlyList<T>>> query)
+    /// <summary>One drillhole: its latest upload's details (null when nothing was uploaded) and its rows.</summary>
+    [HttpGet("drillhole")]
+    [ProducesResponseType<UploadedDrillholeDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<UploadedDrillholeDetailResponse>> GetDrillhole([FromQuery] string? drillhole, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(drillhole) || drillhole.Length > 100)
+        {
+            return Problem("drillhole is required (at most 100 characters).", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var id = drillhole.Trim();
+
+        return await Read(async () => new UploadedDrillholeDetailResponse(
+            await repository.GetDrillholeAsync(id, cancellationToken),
+            await repository.GetRecordsAsync(id, MaxRecords, cancellationToken)));
+    }
+
+    private async Task<ActionResult<T>> Read<T>(Func<Task<T>> query)
     {
         try
         {

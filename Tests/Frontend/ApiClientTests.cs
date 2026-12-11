@@ -1,6 +1,9 @@
+using System.Diagnostics;
+using Frontend.Api.Measurements;
+
 namespace Ct007.Tests.FrontendTests;
 
-/// <summary>FE-001…FE-008: API client results, settings and the backend connection monitor.</summary>
+/// <summary>FE-001…FE-008, FE-050: API client results, time limits, settings and the backend connection monitor.</summary>
 public static class ApiClientTests
 {
     private static (ApiClient Api, List<bool> Reached) Client(StubBackend backend, double timeoutSeconds = 5)
@@ -62,6 +65,30 @@ public static class ApiClientTests
         Assert.Equal(ApiStatus.Unreachable, timedOut.Status, "timeout: status");
         Assert.Contains("did not respond in time", timedOut.Error, "timeout: message");
         Assert.Sequence(new[] { false }, slowReached, "timeout: Reached events");
+    }
+
+    [Test("FE-050", "A longer per-request limit is honoured (GET and POST); the default limit still applies, also to the probe", Category = "Timing")]
+    public static async Task PerRequestTimeout()
+    {
+        var slow = new StubBackend { DrillholesDelay = TimeSpan.FromSeconds(1.5), HoldProbe = new TaskCompletionSource() };
+        var (api, _) = Client(slow, timeoutSeconds: 1);
+        using var __ = api;
+
+        var byDefault = await new DrillholesClient(api).GetAsync(CancellationToken.None);
+        Assert.Equal(ApiStatus.Unreachable, byDefault.Status, "default limit (1 s): timed out");
+
+        var longer = await new DrillholesClient(api).GetAsync(CancellationToken.None, TimeSpan.FromSeconds(5));
+        Assert.Equal(ApiStatus.Ok, longer.Status, "GET with a 5 s limit waits for the 1.5 s answer");
+
+        var post = await api.PostAsync<IReadOnlyList<DrillholeResponse>>(DrillholesClient.Path, new { }, CancellationToken.None,
+            TimeSpan.FromSeconds(5));
+        Assert.Equal(ApiStatus.Ok, post.Status, "POST with a 5 s limit waits for the 1.5 s answer");
+
+        var started = Stopwatch.StartNew();
+        Assert.False(await api.ProbeAsync(CancellationToken.None), "a probe that never answers fails");
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), $"probe bounded by the default limit ({started.Elapsed.TotalSeconds:0.0} s)");
+
+        Assert.True(MeasurementUploadClient.DefaultTimeout >= TimeSpan.FromSeconds(60), "uploads get at least 60 s");
     }
 
     [Test("FE-004", "Malformed or unexpected payloads map to InvalidResponse")]
@@ -205,7 +232,7 @@ public static class ApiClientTests
         Assert.Equal(BackendState.Offline, manual.State, "refused probe");
     }
 
-    [Test("FE-007", "CameOnline reloads the drillhole list only after a failed load")]
+    [Test("FE-007", "A failed first load: Offline, empty list; the next silent fetch after recovery fills it; the probe alone fetches nothing")]
     public static async Task ReloadAfterRecovery()
     {
         using var folder = new TestFolder();
@@ -215,18 +242,14 @@ public static class ApiClientTests
         await form.LoadDrillholesAsync();
         Assert.Equal(1, failing.Calls(DrillholesClient.Path), "first load");
         Assert.Equal(BackendState.Offline, connection.State, "offline after the failed load");
+        Assert.Equal(0, Make.Ids(form).Length, "nothing to show yet");
+
         failing.Offline = false;
         await connection.CheckNowAsync();
-        await Assert.Eventually(() => failing.Calls(DrillholesClient.Path) == 2 && Make.Ids(form).Length == 3, "reload after coming online");
+        await Assert.Remains(() => failing.Calls(DrillholesClient.Path) == 1, "coming online does not fetch by itself", 100);
 
-        var healthy = new StubBackend();
-        var other = Make.CoreForm(healthy, folder.Path("b.db"), new MemoryRepository(folder.Path("b.db")), out var otherConnection);
-        await other.LoadDrillholesAsync();
-        healthy.Offline = true;
-        await otherConnection.CheckNowAsync();
-        healthy.Offline = false;
-        await otherConnection.CheckNowAsync();
-        await Assert.Remains(() => healthy.Calls(DrillholesClient.Path) == 1, "no reload when the last load succeeded");
+        await form.LoadDrillholesAsync(); // the next silent fetch
+        Assert.Sequence(new[] { "DH-001", "DH-002", "DH-003" }, Make.Ids(form), "list after recovery");
     }
 
     [Test("FE-008", "Background polling stops after MainViewModel.Dispose", Category = "Timing")]

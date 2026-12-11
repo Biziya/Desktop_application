@@ -25,7 +25,6 @@ public sealed class DrillholeInformationSettings
         resources.Add("OperatorLabel", Labels.Operator);
         resources.Add("NotesLabel", Labels.Notes);
         resources.Add("SaveAndContinueLabel", Labels.SaveAndContinue);
-        resources.Add("RetryDrillholesLabel", Labels.Retry);
         resources.Add("AutofilledHelpText", Labels.AutofilledHelpText);
         resources.Add("ClearDrillholeHelpText", Labels.ClearDrillholeHelpText);
         resources.Add("DrillholeLockedHelpText", Labels.DrillholeLockedHelpText);
@@ -53,7 +52,6 @@ public sealed class DrillholeInformationSettings
         resources.Add("NotesPadding", Spacing.NotesPadding);
         resources.Add("DrillholeBoxPadding", Spacing.DrillholeBoxPadding);
         resources.Add("ClearDrillholeMargin", Spacing.ClearButton);
-        resources.Add("RetryDrillholesMargin", Spacing.RetryButton);
         resources.Add("SaveAndContinueMargin", Spacing.SaveAndContinueButton);
 
         resources.Add("DrillholeWarningText", DrillholeWarning.Text);
@@ -70,7 +68,6 @@ public sealed class DrillholeInformationSettings
         public required string Operator { get; init; }
         public required string Notes { get; init; }
         public required string SaveAndContinue { get; init; }
-        public required string Retry { get; init; }
         public required string AutofilledHelpText { get; init; }
         public required string ClearDrillholeHelpText { get; init; }
         public required string DrillholeLockedHelpText { get; init; }
@@ -104,7 +101,6 @@ public sealed class DrillholeInformationSettings
         public required Thickness NotesPadding { get; init; }
         public required Thickness DrillholeBoxPadding { get; init; }
         public required Thickness ClearButton { get; init; }
-        public required Thickness RetryButton { get; init; }
         public required Thickness SaveAndContinueButton { get; init; }
     }
 

@@ -99,6 +99,9 @@ API_TIMEOUT_SECONDS=30                     # optional, default 5
 API_RETRY_INTERVAL_SECONDS=10              # optional, default 5
 ```
 
+`API_TIMEOUT_SECONDS` limits the status check and the drillhole list sync. A Refresh click and Data Viewer allow 10 s,
+an upload 60 s (up to 10,000 rows), whatever this value is.
+
 `API_BASE_URL` is the backend's HTTP address. The app never connects to SQL Server itself, so no connection strings or
 passwords belong here. There is no fallback: a missing or invalid value shows a configuration error and the app closes.
 

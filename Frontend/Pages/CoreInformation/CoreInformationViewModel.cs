@@ -1,9 +1,9 @@
-using Frontend.Api;
 using Frontend.Api.CoreInformation.Drillholes;
 using Frontend.Calculation.CoreInformation;
 using Frontend.Pages.CoreInformation.DeviceStatus;
 using Frontend.Pages.CoreInformation.DrillholeInformation;
 using Frontend.Pages.Measurement;
+using Frontend.Shared.Drillholes;
 using Frontend.Shared.Infrastructure;
 using Frontend.Shared.Models;
 using Frontend.Windows.ConfirmationWindow;
@@ -14,13 +14,9 @@ namespace Frontend.Pages.CoreInformation;
 /// Core Information form and Device Status. Labels were renamed but storage was not: Project = <see cref="DrillholeName"/>
 /// (API projectCode), Campaign = <see cref="ProjectArea"/> (API campaign, SQLite Project).
 /// </summary>
-public sealed class CoreInformationViewModel : ObservableObject
+public sealed class CoreInformationViewModel : ObservableObject, INavigationAware
 {
-    // Small changes to the dropdown list are applied item by item (the selection survives); bigger ones in one Reset.
-    private const int IncrementalChangeLimit = 64;
-
-    private readonly DrillholesClient drillholesApi;
-    private readonly DrillholeCache cache;
+    private readonly DrillholeSync sync;
     private readonly IMeasurementRepository history;
     private readonly IDialogService dialogs;
     private readonly TimeSpan searchDelay;
@@ -36,37 +32,31 @@ public sealed class CoreInformationViewModel : ObservableObject
     private HashSet<DrillholeOption> shownOptions = new(ReferenceEqualityComparer.Instance);
     private DrillholeOption? closestOption;
     private bool isSelectionLocked;
-    private bool cacheChecked;
-    private bool emptyResponse;
     private bool rebuildingOptions;
     private int optionsVersion;
     private Task optionsUpdate = Task.CompletedTask;
     private Task? measuredLoad;
-    private Task? drillholesLoad;
-    private ApiStatus? drillholesStatus;
-    private string drillholesError = "";
-    private IReadOnlyList<DrillholeResponse> localDrillholes = [];
     private readonly Action<CoreSnapshot> saved;
     private bool isNewMode;
     private bool newDrillholeIdTouched;
     private bool saving;
     private string newDrillholeId = "";
 
+    /// <param name="sync">The drillhole list shared with Data Viewer; fetched silently while this page is open.</param>
     /// <param name="searchDelay">Pause after the last keystroke before the list is filtered (default 150 ms).</param>
+    /// <param name="refreshDelay">The Refresh button's waits; replaceable in tests.</param>
     public CoreInformationViewModel(
         Action<CoreSnapshot> saved,
-        DrillholesClient drillholesApi,
-        BackendConnection backend,
-        DrillholeCache cache,
+        DrillholeSync sync,
         IMeasurementRepository history,
         DeviceStatusMonitor devices,
         TimeSpan? searchDelay = null,
         ToastService? toasts = null,
-        IDialogService? dialogs = null)
+        IDialogService? dialogs = null,
+        Func<TimeSpan, CancellationToken, Task>? refreshDelay = null)
     {
         Toasts = toasts ?? new ToastService();
-        this.drillholesApi = drillholesApi;
-        this.cache = cache;
+        this.sync = sync;
         this.history = history;
         this.dialogs = dialogs ?? new DialogService();
         this.searchDelay = searchDelay ?? TimeSpan.FromMilliseconds(150);
@@ -74,23 +64,41 @@ public sealed class CoreInformationViewModel : ObservableObject
         operatorName = WindowsAccount.Current();
         this.saved = saved;
         SaveCommand = new RelayCommand(_ => _ = SaveAsync(), _ => !saving && (!isNewMode || CanSaveNew));
-        RefreshDrillholesCommand = new RelayCommand(_ => _ = LoadDrillholesAsync());
+        RefreshCommand = new ManualRefresh(RefreshAsync, Toasts, refreshDelay);
         ClearDrillholeCommand = new RelayCommand(_ => ClearDrillhole(), _ => CanClearDrillhole);
         SelectExistingDuplicateCommand = new RelayCommand(_ => SelectExistingDuplicate(), _ => DuplicateDrillhole is not null);
         NewProject.InputChanged += NewDrillholeInputChanged;
         NewCampaign.InputChanged += NewDrillholeInputChanged;
 
-        // A drillhole list that failed because the backend was offline loads again as soon as it is back.
-        backend.CameOnline += () =>
+        // The silent sync: the dropdown and the New-mode name choices follow; the pick, the typed text and New-mode
+        // input are never touched.
+        sync.ListChanged += () =>
         {
-            if (drillholesStatus is not ApiStatus.Ok)
-            {
-                _ = LoadDrillholesAsync();
-            }
+            catalog = sync.Catalog;
+            ShowDrillholes();
         };
+        catalog = sync.Catalog;
 
-        _ = LoadDrillholesAsync();
         _ = RefreshMeasuredAsync();
+    }
+
+    public void OnShown() => sync.Activate(this);
+
+    public void OnHidden() => sync.Deactivate(this);
+
+    /// <summary>The Refresh button: runs only when clicked.</summary>
+    public ManualRefresh RefreshCommand { get; }
+
+    // Refresh click: the backend list, the Local drillholes and saved list, and "Measured drillholes" all read again.
+    private async Task<RefreshOutcome> RefreshAsync(CancellationToken token)
+    {
+        var list = sync.RefreshAsync(token);
+        var measured = RefreshMeasuredAsync();
+        var outcome = await list;
+        await measured;
+        catalog = sync.Catalog;
+        ShowDrillholes();
+        return outcome;
     }
 
     public event Action? Edited;
@@ -356,13 +364,12 @@ public sealed class CoreInformationViewModel : ObservableObject
 
         try
         {
-            await cache.AddLocalAsync(entry);
+            await sync.AddLocalAsync(entry);
         }
         catch (InvalidOperationException)
         {
             // Created meanwhile (another window of the app): list it so the duplicate message and link appear.
-            localDrillholes = [.. await cache.LoadLocalAsync()];
-            catalog = DrillholeCatalog.Build(catalog.Remote, catalog, localDrillholes);
+            catalog = sync.Catalog;
             ShowDrillholes();
             Toasts.Error(NewDrillholeIdError.Length > 0 ? NewDrillholeIdError : $"Drillhole {entry.HoleId} already exists.");
             return false;
@@ -378,8 +385,7 @@ public sealed class CoreInformationViewModel : ObservableObject
             SaveCommand.Refresh();
         }
 
-        localDrillholes = [.. localDrillholes, entry];
-        catalog = DrillholeCatalog.Build(catalog.Remote, catalog, localDrillholes);
+        catalog = sync.Catalog;
         ResetNewDrillhole();
         SetNewMode(false);
         ShowDrillholes();
@@ -397,8 +403,6 @@ public sealed class CoreInformationViewModel : ObservableObject
     }
 
     public RelayCommand SaveCommand { get; }
-
-    public RelayCommand RefreshDrillholesCommand { get; }
 
     /// <summary>The Device Status card beside the drillhole form.</summary>
     public DeviceStatusViewModel DeviceStatus { get; }
@@ -501,49 +505,15 @@ public sealed class CoreInformationViewModel : ObservableObject
         set => SetTrimmed(ref notes, value);
     }
 
-    public string DrillholesMessage
-    {
-        get
-        {
-            if (catalog.Count == 0)
-            {
-                return drillholesStatus is null ? "Loading drillholes…" :
-                    DrillholesFailed ? $"No drillholes available: the list could not be loaded and no saved copy exists yet. {drillholesError}" :
-                    "The backend returned no drillholes.";
-            }
-
-            if (DrillholesFailed)
-            {
-                return $"Showing the saved drillhole list. Could not refresh: {drillholesError}";
-            }
-
-            if (emptyResponse)
-            {
-                return "The backend returned no drillholes; showing the saved list.";
-            }
-
-            return DrillholeId.Length > 0 && catalog.Find(DrillholeId) is null
-                ? $"{DrillholeId} is not in the latest drillhole list; its saved details are kept."
-                : "";
-        }
-    }
-
-    public bool CanRetryDrillholes => DrillholesFailed || (drillholesStatus is ApiStatus.Ok && (catalog.Count == 0 || emptyResponse));
-
-    // The latest load got no usable answer (offline, HTTP error, unexpected data).
-    private bool DrillholesFailed => drillholesStatus is not null and not ApiStatus.Ok;
-
     public bool HasDrillholeError => showErrors && !HasDrillhole;
 
-    /// <summary>Loads the drillhole list, reusing a running load.</summary>
-    public Task LoadDrillholesAsync()
+    /// <summary>The saved list, then one fetch of the shared drillhole list (joins one that is running).</summary>
+    public async Task LoadDrillholesAsync()
     {
-        if (drillholesLoad is { IsCompleted: false })
-        {
-            return drillholesLoad;
-        }
-
-        return drillholesLoad = LoadDrillholesCoreAsync();
+        await sync.LoadAsync();
+        catalog = sync.Catalog;
+        ShowDrillholes();
+        await WhenOptionsUpdated();
     }
 
     /// <summary>Reloads "Measured drillholes" from the saved measurement history.</summary>
@@ -584,82 +554,11 @@ public sealed class CoreInformationViewModel : ObservableObject
         while (pending != optionsUpdate);
     }
 
-    private async Task LoadDrillholesCoreAsync()
-    {
-        // Show the cached list first so the form works before the backend answers.
-        if (!cacheChecked)
-        {
-            cacheChecked = true;
-
-            try
-            {
-                localDrillholes = await cache.LoadLocalAsync();
-            }
-            catch (Exception)
-            {
-                // Unreadable: no local drillholes are listed; creating one reports the error.
-            }
-
-            try
-            {
-                var cached = await cache.LoadAsync();
-
-                if (catalog.Count == 0 && (cached.Count > 0 || localDrillholes.Count > 0))
-                {
-                    var previous = catalog;
-                    var local = localDrillholes;
-                    catalog = await Task.Run(() => DrillholeCatalog.Build(cached, previous, local));
-                    ShowDrillholes();
-                }
-            }
-            catch (Exception)
-            {
-                // An unreadable cache is treated as empty; the backend list replaces it below.
-            }
-        }
-
-        // Only a successful, non-empty response replaces the list and the cache. Drillholes created on this laptop
-        // are always added (the backend entry wins when the same Hole ID exists there).
-        var result = await drillholesApi.GetAsync(CancellationToken.None);
-        emptyResponse = false;
-
-        if (result.IsOk)
-        {
-            var current = catalog;
-            var fresh = await Task.Run(() => DrillholeCatalog.Build(result.Value!, current));
-            emptyResponse = fresh.Count == 0 && catalog.Count > localDrillholes.Count;
-
-            if (fresh.Count > 0 || catalog.Count <= localDrillholes.Count)
-            {
-                var local = localDrillholes;
-                catalog = await Task.Run(() => DrillholeCatalog.Build(fresh.All, current, local));
-            }
-
-            if (fresh.Count > 0)
-            {
-                try
-                {
-                    await cache.ReplaceAsync(fresh.All);
-                }
-                catch (Exception)
-                {
-                    // The list is still shown; the cache keeps its previous copy (the replace is all or nothing).
-                }
-            }
-        }
-
-        drillholesStatus = result.Status;
-        drillholesError = result.Error;
-        ShowDrillholes();
-        await WhenOptionsUpdated();
-    }
 
     private void ShowDrillholes()
     {
         RequestOptions(debounce: false);
         Changed(nameof(PickedDrillhole));
-        Changed(nameof(DrillholesMessage));
-        Changed(nameof(CanRetryDrillholes));
         RefreshNameChoices();
     }
 
@@ -693,7 +592,6 @@ public sealed class CoreInformationViewModel : ObservableObject
         Changed(nameof(DrillholeName));
         Changed(nameof(ProjectArea));
         Changed(nameof(PickedDrillhole));
-        Changed(nameof(DrillholesMessage));
         Update();
 
         if (drillholeChanged)
@@ -760,49 +658,13 @@ public sealed class CoreInformationViewModel : ObservableObject
     // Applies only the difference so the dropdown keeps its selection; a large change is one Reset notification.
     private void Apply(IReadOnlyList<DrillholeOption> options)
     {
-        var current = DrillholeOptions;
-
-        if (current.Count == options.Count && current.Zip(options).All(p => ReferenceEquals(p.First, p.Second)))
-        {
-            return;
-        }
-
-        var prefix = 0;
-
-        while (prefix < current.Count && prefix < options.Count && ReferenceEquals(current[prefix], options[prefix]))
-        {
-            prefix++;
-        }
-
-        var suffix = 0;
-
-        while (suffix < current.Count - prefix && suffix < options.Count - prefix &&
-               ReferenceEquals(current[current.Count - 1 - suffix], options[options.Count - 1 - suffix]))
-        {
-            suffix++;
-        }
-
-        var removed = current.Count - prefix - suffix;
-        var added = options.Count - prefix - suffix;
         rebuildingOptions = true;
 
         try
         {
-            if (removed + added <= IncrementalChangeLimit)
+            if (!DrillholeOptions.SyncTo(options))
             {
-                for (var i = 0; i < removed; i++)
-                {
-                    current.RemoveAt(prefix);
-                }
-
-                for (var i = 0; i < added; i++)
-                {
-                    current.Insert(prefix + i, options[prefix + i]);
-                }
-            }
-            else
-            {
-                current.ReplaceAll(options);
+                return;
             }
 
             shownOptions = new HashSet<DrillholeOption>(options, ReferenceEqualityComparer.Instance);

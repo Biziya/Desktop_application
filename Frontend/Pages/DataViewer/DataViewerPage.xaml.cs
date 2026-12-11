@@ -1,5 +1,5 @@
 using System.Windows.Controls;
-using Frontend.Api.Measurements;
+using Frontend.Pages.CoreInformation.DrillholeInformation;
 using Frontend.Shared.Infrastructure;
 
 namespace Frontend.Pages.DataViewer;
@@ -11,5 +11,5 @@ public partial class DataViewerPage : UserControl
 
     // A pick sets the text to its Hole ID: that is not typing, so the list stays closed.
     private void DrillholeTyped(object sender, TextChangedEventArgs e) =>
-        ComboBoxTyping.OpenListKeepingCaret(sender, (box, text) => box.SelectedItem is UploadedDrillhole picked && picked.HoleId == text);
+        ComboBoxTyping.OpenListKeepingCaret(sender, (box, text) => box.SelectedItem is DrillholeOption picked && picked.HoleId == text);
 }

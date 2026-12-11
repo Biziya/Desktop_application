@@ -156,9 +156,6 @@ public sealed class MeasurementViewModel : ObservableObject, IDisposable, INavig
     /// <summary>The eye icon above the graph: shows or hides the threshold line.</summary>
     public RelayCommand ToggleThresholdLineCommand { get; }
 
-    /// <summary>The Measurement page is on screen: right-click captures and live device readings are accepted.</summary>
-    public bool IsShown => isShown;
-
     /// <summary>Newest reading in <see cref="LiveUnit"/> ("12.34" CPS or "740" CPM), or <see cref="NoLiveCps"/>.
     /// Updated about once a second while shown.</summary>
     public string LiveValue => FormatLiveValue(liveCpsValue, liveUnit);
@@ -241,7 +238,6 @@ public sealed class MeasurementViewModel : ObservableObject, IDisposable, INavig
         }
 
         isShown = true;
-        Changed(nameof(IsShown));
         RefreshCommands();
         StartLivePolling();
     }
@@ -256,7 +252,6 @@ public sealed class MeasurementViewModel : ObservableObject, IDisposable, INavig
         }
 
         isShown = false;
-        Changed(nameof(IsShown));
         StopLivePolling();
 
         if (activeCapture is not null)
@@ -825,7 +820,6 @@ public sealed class MeasurementViewModel : ObservableObject, IDisposable, INavig
         }
 
         captureDuration = TimeSpan.FromSeconds(seconds);
-        Changed(nameof(CaptureDuration));
         ResetCountdown();
         IsEditingDuration = false;
 

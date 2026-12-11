@@ -123,7 +123,7 @@
         <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" Margin="24" Focusable="False"/>
 
         <!-- Toasts: bottom-right corner of the window, stacked 8 px apart, newest
-             at the bottom. They take no layout space and never block clicks outside themselves. -->
+             on top (at most 3). They take no layout space and never block clicks outside themselves. -->
         <ItemsControl Grid.Column="1" ItemsSource="{Binding Toasts.Items}" Focusable="False"
                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="360" MaxWidth="360" Margin="0,0,20,20">
             <ItemsControl.ItemTemplate>

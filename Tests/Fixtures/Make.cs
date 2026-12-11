@@ -57,8 +57,14 @@ public static class Make
     {
         var api = new ApiClient(new ApiSettings(baseUrl, TimeSpan.FromSeconds(timeoutSeconds), TimeSpan.FromMinutes(5)), handler);
         connection = new BackendConnection(api, TimeSpan.FromMinutes(5));
-        return new CoreInformationViewModel(saved ?? (_ => { }), new DrillholesClient(api), connection, new DrillholeCache(databasePath),
+
+        // Shown at once, as the app opens on it: the saved list and the first fetch start. The silent re-fetch interval
+        // is long so tests control every later fetch.
+        var sync = new DrillholeSync(new DrillholesClient(api), new DrillholeCache(databasePath), TimeSpan.FromMinutes(5));
+        var form = new CoreInformationViewModel(saved ?? (_ => { }), sync,
             history, Monitor(databasePath, databasePath + ".gg"), searchDelay ?? TimeSpan.Zero, dialogs: dialogs);
+        form.OnShown();
+        return form;
     }
 
     /// <summary>Types into the Drillhole box, waits for the filter and presses Enter.</summary>

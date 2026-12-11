@@ -1,8 +1,7 @@
 # Backend
 
 ASP.NET Core API used by the desktop app. It reads the drillhole list from SQL Server, stores uploaded measurements,
-and serves them back to the Data Viewer page. It targets `net10.0-windows10.0.19041.0` because the Bluetooth endpoint
-uses the Windows Runtime API.
+and serves them back to the Data Viewer page. It targets `net10.0` and is published for win-x64 (`build-backend.ps1`).
 
 ## Run
 
@@ -22,14 +21,12 @@ again.
 | Endpoint | What it does |
 |---|---|
 | `GET /api/core-information/drillholes` | Drillholes from `ZOOVCH_COLLAR_LIST`: `holeId`, `projectCode`, `campaign` |
-| `GET /api/core-information/bluetooth-device` | Whether a `CT007-M` Bluetooth device is connected to the server PC |
-| `GET /api/core-information/sqlite-database` | Path of the newest `ct008-log.sqlite` found on the server PC |
 | `POST /api/measurements/upload` | Stores one measurement session imported from a CSV |
 | `GET /api/measurements/uploaded/drillholes` | Drillholes that have uploads, with counts and last upload time |
 | `GET /api/measurements/uploaded/records?drillhole=DH-001` | Uploaded rows for one drillhole, by depth, at most 10,000 |
 
-The desktop app no longer calls the bluetooth-device and sqlite-database endpoints; it checks those on the laptop
-itself.
+The desktop app checks the CT007 Bluetooth connection and the CT008 database on the laptop itself; the API has no
+endpoints for them.
 
 Upload answers:
 

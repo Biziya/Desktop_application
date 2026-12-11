@@ -1,8 +1,6 @@
 using System.Security.Claims;
 using Backend.Controllers.CoreInformation.Drillhole;
-using Backend.Repositories.CoreInformation.BluetoothDevice;
 using Backend.Repositories.CoreInformation.Drillhole;
-using Backend.Repositories.CoreInformation.SqliteDatabase;
 using Backend.Repositories.Measurement;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -66,9 +64,6 @@ public sealed class TestBackend : IAsyncDisposable
         {
             builder.Services.AddSingleton(repository);
         }
-
-        builder.Services.AddScoped<BluetoothDeviceRepository>();
-        builder.Services.AddSingleton<SqliteDatabaseRepository>();
 
         if (uploads is null)
         {

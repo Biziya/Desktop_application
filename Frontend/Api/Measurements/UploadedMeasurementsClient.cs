@@ -36,11 +36,36 @@ public sealed record UploadedRecord(
     string? Operator,
     DateTimeOffset UploadedAt);
 
+/// <summary>One drillhole's upload details (null when nothing was uploaded) and its rows (GET api/measurements/uploaded/drillhole).</summary>
+public sealed record UploadedDrillholeDetail(UploadedDrillhole? Summary, IReadOnlyList<UploadedRecord> Records);
+
 /// <summary>Reads the measurements stored in the central database (Data Viewer page). Never writes.</summary>
 public sealed class UploadedMeasurementsClient(ApiClient api)
 {
     public const string DrillholesPath = "/api/measurements/uploaded/drillholes";
     public const string RecordsPath = "/api/measurements/uploaded/records";
+    public const string DrillholePath = "/api/measurements/uploaded/drillhole";
+
+    /// <summary>
+    /// One drillhole's details and rows. A backend without that endpoint yet (404) is asked for the rows only; the
+    /// summary is null then (Operator comes from the newest row, Notes stays empty).
+    /// </summary>
+    public async Task<ApiResult<UploadedDrillholeDetail>> GetDrillholeAsync(string drillhole, CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
+    {
+        var query = $"?drillhole={Uri.EscapeDataString(drillhole)}";
+        var detail = await api.GetAsync<UploadedDrillholeDetail>(DrillholePath + query, cancellationToken, showProblemDetail: true, timeout: timeout);
+
+        if (detail.HttpStatus != 404)
+        {
+            return detail;
+        }
+
+        var records = await api.GetAsync<IReadOnlyList<UploadedRecord>>(RecordsPath + query, cancellationToken, showProblemDetail: true, timeout: timeout);
+        return records.IsOk
+            ? ApiResult<UploadedDrillholeDetail>.Ok(new UploadedDrillholeDetail(null, records.Value!))
+            : ApiResult<UploadedDrillholeDetail>.Failed(records.Status, records.Error, records.HttpStatus);
+    }
 
     // The backend's problem text ("tables not created yet", "database unavailable") is written for users.
     public Task<ApiResult<IReadOnlyList<UploadedDrillhole>>> GetDrillholesAsync(CancellationToken cancellationToken) =>
