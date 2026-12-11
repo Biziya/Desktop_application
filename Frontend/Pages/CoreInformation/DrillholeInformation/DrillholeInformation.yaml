@@ -6,7 +6,6 @@ labels:
   operator: Operator
   notes: Notes
   saveAndContinue: "Save & Continue   ›"
-  retry: Retry                                  # reloads the drillhole list after a failed load
   autofilledHelpText: Filled from the selected drillhole.
   clearDrillholeHelpText: Clear drillhole
   drillholeLockedHelpText: Stop the measurement to change the drillhole.
@@ -41,7 +40,6 @@ spacing:
   notesPadding: 11,9
   drillholeBoxPadding: 11,0,62,0                # the right padding keeps the text clear of the × and the chevron
   clearButton: 0,7,32,0                         # the ×, left of the chevron
-  retryButton: 8,5,0,0
   saveAndContinueButton: 0,4,14,0
 
 # Shown on the Measurement page, below the capture panel, while no drillhole is saved for measuring.
