@@ -10,8 +10,6 @@ public sealed class LiveCpsPoller(ILiveCpsReader reader, TimeSpan interval)
 {
     private CancellationTokenSource? polling;
 
-    public bool IsRunning => polling is not null;
-
     /// <param name="publish">Gets the finite reading, or null when there is none.</param>
     public void Start(Action<double?> publish, CancellationToken lifetime)
     {
