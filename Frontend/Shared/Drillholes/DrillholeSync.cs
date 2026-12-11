@@ -8,9 +8,9 @@ namespace Frontend.Shared.Drillholes;
 /// <summary>
 /// The drillhole list shared by Core Information and Data Viewer: the backend (or saved) list plus the drillholes
 /// created on this computer ("Local"). While a page that shows it is open and the window is not minimised, the list is
-/// fetched silently every <see cref="Interval"/> (the first time at once). Ticks never overlap a running request, a
-/// failed fetch keeps the last list and the saved copy, and <see cref="ListChanged"/> is raised only when the list
-/// really changed. Every request also feeds the sidebar Online/Offline indicator (<see cref="ApiClient.Reached"/>).
+/// fetched silently every <see cref="Interval"/> (the first time at once; less often while the backend is unreachable).
+/// Ticks never overlap a running request, a failed fetch keeps the last list and the saved copy, the saved copy is
+/// written only when the list changed, and <see cref="ListChanged"/> is raised only when the list really changed. Every request also feeds the sidebar Online/Offline indicator (<see cref="ApiClient.Reached"/>).
 /// Must be used from the UI thread.
 /// </summary>
 public sealed class DrillholeSync : IDisposable
@@ -27,6 +27,7 @@ public sealed class DrillholeSync : IDisposable
     private readonly DrillholeCache cache;
     private readonly TimeSpan interval;
     private readonly Func<TimeSpan, CancellationToken, Task> delay;
+    private readonly Action<string, Exception> logError;
     private readonly HashSet<object> activePages = new(ReferenceEqualityComparer.Instance);
     private IReadOnlyList<DrillholeResponse> remote = [];
     private IReadOnlyList<DrillholeResponse> local = [];
@@ -38,16 +39,23 @@ public sealed class DrillholeSync : IDisposable
     private Task? savedLoad;
     private Task? silent;
     private Task<RefreshOutcome>? refreshing;
+    private IReadOnlyList<DrillholeResponse>? savedRemote;
+    private int unreachableFetches;
+    private bool fetchNow;
+    private int rebuilds;
+    private Task latestRebuild = Task.CompletedTask;
 
     /// <param name="interval">Time between silent fetches (default 3 s).</param>
     /// <param name="delay">Replaceable in tests.</param>
+    /// <param name="logError">Where unexpected errors go (default the crash log); replaceable in tests.</param>
     public DrillholeSync(DrillholesClient api, DrillholeCache cache, TimeSpan? interval = null,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null, Action<string, Exception>? logError = null)
     {
         this.api = api;
         this.cache = cache;
         this.interval = interval ?? Interval;
         this.delay = delay ?? Task.Delay;
+        this.logError = logError ?? ((source, error) => CrashLog.Write(source, error));
     }
 
     /// <summary>Raised (on the UI thread) when the list changed: a drillhole added, removed or edited, or its Local tag.</summary>
@@ -119,6 +127,19 @@ public sealed class DrillholeSync : IDisposable
         return refreshing = RefreshCoreAsync(cancellationToken);
     }
 
+    /// <summary>The backend answered again (sidebar Online) after failed fetches: fetch at once, then the normal interval.</summary>
+    public void BackendCameOnline()
+    {
+        if (unreachableFetches == 0)
+        {
+            return;
+        }
+
+        unreachableFetches = 0;
+        fetchNow = true;
+        RestartWait();
+    }
+
     /// <summary>Stores a drillhole created on this computer and lists it.</summary>
     /// <exception cref="InvalidOperationException">It already exists; the Local list is read again so it is listed.</exception>
     public async Task AddLocalAsync(DrillholeResponse drillhole)
@@ -179,7 +200,15 @@ public sealed class DrillholeSync : IDisposable
             {
                 if (refreshing is not { IsCompleted: false } && silent is not { IsCompleted: false })
                 {
-                    await (silent = SyncAsync(token));
+                    try
+                    {
+                        await (silent = SyncAsync(token));
+                    }
+                    catch (Exception error) when (!token.IsCancellationRequested)
+                    {
+                        // One bad tick must not end the polling for the rest of the session.
+                        logError("Drillhole list sync", error);
+                    }
                 }
 
                 await WaitAsync(token);
@@ -190,6 +219,11 @@ public sealed class DrillholeSync : IDisposable
         }
     }
 
+    // Normal interval while the backend answers; while it is unreachable the wait doubles after each failed fetch, up
+    // to 10 intervals (30 s), so an offline laptop stops asking every 3 s. A Refresh click still fetches at once.
+    private TimeSpan CurrentInterval =>
+        unreachableFetches == 0 ? interval : interval * Math.Min(10, 1 << Math.Min(unreachableFetches, 4));
+
     private async Task WaitAsync(CancellationToken token)
     {
         while (true)
@@ -199,12 +233,17 @@ public sealed class DrillholeSync : IDisposable
 
             try
             {
-                await delay(interval, wait.Token);
+                await delay(CurrentInterval, wait.Token);
                 return;
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                // Restarted by a Refresh click: wait a whole interval again.
+                // Backend back online: fetch now. Restarted by a Refresh click: wait a whole interval again.
+                if (fetchNow)
+                {
+                    fetchNow = false;
+                    return;
+                }
             }
             finally
             {
@@ -313,18 +352,27 @@ public sealed class DrillholeSync : IDisposable
     }
 
     // Only a successful, non-empty answer replaces the list and the saved copy; Local drillholes are always added.
+    // The saved copy is written only when the backend list differs from what this session last wrote, so an unchanged
+    // answer every 3 s costs no database write.
     private async Task ApplyAsync(ApiResult<IReadOnlyList<DrillholeResponse>> result)
     {
         LastStatus = result.Status;
+        unreachableFetches = result.Status == ApiStatus.Unreachable ? unreachableFetches + 1 : 0;
 
         if (result.IsOk && result.Value!.Count > 0)
         {
             remote = result.Value;
             await RebuildAsync();
 
+            if (savedRemote is not null && savedRemote.SequenceEqual(Catalog.Remote))
+            {
+                return;
+            }
+
             try
             {
                 await cache.ReplaceAsync(Catalog.Remote);
+                savedRemote = Catalog.Remote;
             }
             catch (Exception)
             {
@@ -337,11 +385,21 @@ public sealed class DrillholeSync : IDisposable
         await RebuildAsync();
     }
 
-    private async Task RebuildAsync()
+    // Rebuilds run off the UI thread and can finish out of order (a silent fetch and a new Local drillhole at once).
+    // Only the newest is applied; an older one waits for it, so its caller still sees the latest list.
+    private Task RebuildAsync() => latestRebuild = RebuildCoreAsync(++rebuilds);
+
+    private async Task RebuildCoreAsync(int version)
     {
         var previous = Catalog;
         var (list, mine) = (remote, local);
         var fresh = await Task.Run(() => DrillholeCatalog.Build(list, previous, mine));
+
+        if (version != rebuilds)
+        {
+            await latestRebuild;
+            return;
+        }
 
         if (Same(previous, fresh))
         {
@@ -349,7 +407,16 @@ public sealed class DrillholeSync : IDisposable
         }
 
         Catalog = fresh;
-        ListChanged?.Invoke();
+
+        try
+        {
+            ListChanged?.Invoke();
+        }
+        catch (Exception error)
+        {
+            // A page failing to show the list must not stop the sync or the other page.
+            logError("Drillhole list changed", error);
+        }
     }
 
     // Unchanged drillholes keep their option object (DrillholeCatalog.Build reuses it), so comparing them in order is

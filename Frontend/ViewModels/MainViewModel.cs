@@ -94,6 +94,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         // One drillhole list for Core Information and Data Viewer, fetched silently while either is on screen.
         Drillholes = new DrillholeSync(new DrillholesClient(api), new DrillholeCache(repository.DatabasePath));
+        Backend.CameOnline += Drillholes.BackendCameOnline;
         Core = new CoreInformationViewModel(
             core =>
             {

@@ -41,10 +41,13 @@ public static class DrillholeSyncTests
 {
     private static readonly TimeSpan Every = DrillholeSync.Interval;
 
-    private static (DrillholeSync Sync, ApiClient Api) NewSync(StubBackend backend, string databasePath, ManualDelays? delays = null)
+    // Errors are collected in `logged` (never the real crash log).
+    private static (DrillholeSync Sync, ApiClient Api) NewSync(StubBackend backend, string databasePath, ManualDelays? delays = null,
+        List<string>? logged = null)
     {
         var api = new ApiClient(new ApiSettings("http://stub.test", TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(5)), backend);
-        return (new DrillholeSync(new DrillholesClient(api), new DrillholeCache(databasePath), Every, delays is null ? null : delays.Delay), api);
+        return (new DrillholeSync(new DrillholesClient(api), new DrillholeCache(databasePath), Every, delays is null ? null : delays.Delay,
+            (source, error) => logged?.Add($"{source}: {error.Message}")), api);
     }
 
     [Test("FE-SYNC-01", "Silent sync: first fetch at once, then one per interval; never two requests at once")]
@@ -264,6 +267,116 @@ public static class DrillholeSyncTests
         Assert.True(Make.Toasted(form.Toasts, ToastKind.Success, "Data refreshed — 3 drillholes"), "success toast");
         Assert.Equal(2, backend.Calls(DrillholesClient.Path), "the list was fetched again");
         Assert.True(typeof(CoreInformationViewModel).GetProperty("DrillholesMessage") is null, "no inline list message");
+    }
+
+    [Test("FE-SYNC-08", "A failing ListChanged subscriber does not stop the silent sync")]
+    public static async Task SurvivesSubscriberError()
+    {
+        using var folder = new TestFolder();
+        var delays = new ManualDelays();
+        var backend = new StubBackend();
+        var logged = new List<string>();
+        var (sync, api) = NewSync(backend, folder.Path("m.db"), delays, logged);
+        using var _ = api;
+        using var __ = sync;
+        var calls = 0;
+        sync.ListChanged += () =>
+        {
+            if (++calls == 1)
+            {
+                throw new InvalidOperationException("subscriber bug");
+            }
+        };
+
+        sync.Activate("page");
+        await Assert.Eventually(() => delays.Waiting(Every) == 1, "still polling after the subscriber threw");
+        Assert.Equal(3, sync.Catalog.Count, "list loaded");
+
+        backend.DrillholesJson = """[{"holeId":"DH-001","projectCode":"North Ridge","campaign":"2024"}]""";
+        delays.Fire(Every);
+        await Assert.Eventually(() => sync.Catalog.Count == 1, "next tick still updates the list");
+        Assert.Sequence(new[] { "Drillhole list changed: subscriber bug" }, logged, "the error was logged once");
+    }
+
+    [Test("FE-SYNC-09", "An unchanged backend answer does not rewrite the saved copy")]
+    public static async Task UnchangedListNotSaved()
+    {
+        using var folder = new TestFolder();
+        var db = folder.Path("m.db");
+        var backend = new StubBackend();
+        var (sync, api) = NewSync(backend, db);
+        using var _ = api;
+        using var __ = sync;
+
+        await sync.LoadAsync();
+        Assert.Equal(3, (await new DrillholeCache(db).LoadAsync()).Count, "first answer saved");
+
+        // Marks the saved copy: a rewrite would restore the three drillholes.
+        await new DrillholeCache(db).ReplaceAsync([new DrillholeResponse("MARK", null, null)]);
+        await sync.LoadAsync();
+        Assert.Equal("MARK", (await new DrillholeCache(db).LoadAsync()).Single().HoleId, "same answer: not written again");
+
+        backend.DrillholesJson = """[{"holeId":"DH-009","projectCode":"North Ridge","campaign":"2024"}]""";
+        await sync.LoadAsync();
+        Assert.Equal("DH-009", (await new DrillholeCache(db).LoadAsync()).Single().HoleId, "changed answer: saved");
+    }
+
+    [Test("FE-SYNC-10", "A drillhole created during a silent fetch is listed when AddLocalAsync returns, and stays listed")]
+    public static async Task AddDuringFetch()
+    {
+        using var folder = new TestFolder();
+        var backend = new StubBackend();
+        var (sync, api) = NewSync(backend, folder.Path("m.db"));
+        using var _ = api;
+        using var __ = sync;
+        await sync.LoadAsync();
+
+        for (var i = 0; i < 10; i++)
+        {
+            backend.DrillholesJson = $$"""[{"holeId":"DH-{{i}}","projectCode":"North Ridge","campaign":"2024"}]""";
+            var fetch = sync.LoadAsync();
+            await sync.AddLocalAsync(new DrillholeResponse($"MY-{i}", "Mine", "2026"));
+            Assert.True(sync.Catalog.Option($"MY-{i}") is not null, $"MY-{i} listed when AddLocalAsync returns");
+            await fetch;
+            Assert.True(sync.Catalog.Option($"MY-{i}") is not null, $"MY-{i} still listed after the fetch");
+            Assert.True(sync.Catalog.Option($"DH-{i}") is not null, $"DH-{i} from the fetch listed");
+        }
+    }
+
+    [Test("FE-SYNC-11", "Offline: the wait doubles after each failed fetch up to 10 intervals; a successful fetch resets it")]
+    public static async Task BacksOffWhileOffline()
+    {
+        using var folder = new TestFolder();
+        var delays = new ManualDelays();
+        var backend = new StubBackend { Offline = true };
+        var (sync, api) = NewSync(backend, folder.Path("m.db"), delays);
+        using var _ = api;
+        using var __ = sync;
+
+        sync.Activate("page");
+
+        foreach (var factor in new[] { 2, 4, 8, 10 })
+        {
+            var wait = Every * factor;
+            await Assert.Eventually(() => delays.Waiting(wait) == 1, $"waits {wait.TotalSeconds} s");
+            delays.Fire(wait);
+        }
+
+        await Assert.Eventually(() => delays.Waiting(Every * 10) == 1, "capped at 10 intervals");
+        backend.Offline = false;
+        delays.Fire(Every * 10);
+        await Assert.Eventually(() => sync.LastStatus == ApiStatus.Ok, "back online");
+        await Assert.Eventually(() => delays.Waiting(Every) == 1, "normal interval again");
+
+        // Offline again, then the sidebar sees the backend first: the long wait ends with a fetch at once.
+        backend.Offline = true;
+        delays.Fire(Every);
+        await Assert.Eventually(() => delays.Waiting(Every * 2) == 1, "backed off again");
+        var calls = backend.Calls(DrillholesClient.Path);
+        backend.Offline = false;
+        sync.BackendCameOnline();
+        await Assert.Eventually(() => backend.Calls(DrillholesClient.Path) == calls + 1, "Online: fetched at once");
+        await Assert.Eventually(() => delays.Waiting(Every) == 1 && delays.Waiting(Every * 2) == 0, "then the normal interval");
     }
 
     [Test("FE-TOAST-01", "Toasts: at most 3, newest on top, no duplicates; 3 s success/info, 5 s warning, 6 s error")]
