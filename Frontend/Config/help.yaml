@@ -292,10 +292,10 @@ pages:
       - Press Refresh to load the latest uploads.
     items:
       - control: Drillhole
-        does: Type part of the ID, then pick it. One without uploads shows an empty table.
+        does: Only drillholes with uploaded data, newest upload first, with their row count. Type part of the ID, then pick it.
         marker: 1
       - control: Refresh
-        does: Loads the drillhole list and the chosen drillhole's data again.
+        does: Loads the drillhole list and the chosen drillhole's data again. The list also updates by itself every 5 seconds.
         marker: 2
       - control: Project / Campaign
         does: Project and campaign of the chosen drillhole.
@@ -305,7 +305,7 @@ pages:
         marker: 4
     troubleshooting:
       - problem: The drillhole is not in the list.
-        fix: Press Refresh. A drillhole created on another laptop is only listed on that laptop.
+        fix: Only drillholes with uploaded data are listed. Upload its CSV first; it shows up within a few seconds.
       - problem: The table stays empty.
         fix: Nothing was uploaded for this drillhole yet. Upload its CSV first.
       - problem: The list can't be loaded.
