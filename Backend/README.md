@@ -1,8 +1,7 @@
 # Backend
 
 ASP.NET Core API used by the desktop app. It reads the drillhole list from SQL Server, stores uploaded measurements,
-and serves them back to the Data Viewer page. It targets `net10.0-windows10.0.19041.0` because the Bluetooth endpoint
-uses the Windows Runtime API.
+and serves them back to the Data Viewer page. It targets `net10.0` and is published for win-x64 (`build-backend.ps1`).
 
 ## Run
 
