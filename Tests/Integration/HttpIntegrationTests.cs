@@ -94,8 +94,17 @@ public static class HttpIntegrationTests
         Assert.True(Make.Toasted(main.Toasts, ToastKind.Success, StatusAnnouncements.BackendConnected), "connected announcement");
         Assert.Equal("C-2", main.Core.DrillholeId, "pick kept");
         Assert.Equal(1, main.Toasts.Items.Count(t => t.Message == StatusAnnouncements.BackendConnected), "one connected toast");
-        Assert.Sequence(new[] { "C-2", "S-1" }, (await new DrillholeCache(repository.DatabasePath).LoadAsync()).Select(d => d.HoleId!).Order(StringComparer.Ordinal),
-            "cache replaced");
+        // The saved copy is written just after the list is shown.
+        var cache = new DrillholeCache(repository.DatabasePath);
+        IEnumerable<string> saved = [];
+
+        for (var i = 0; i < 30 && !saved.SequenceEqual(["C-2", "S-1"]); i++)
+        {
+            await Task.Delay(i == 0 ? 0 : 100);
+            saved = (await cache.LoadAsync()).Select(d => d.HoleId!).Order(StringComparer.Ordinal).ToList();
+        }
+
+        Assert.Sequence(new[] { "C-2", "S-1" }, saved, "cache replaced");
     }
 
     [Test("INT-004", "A backend slower than the client timeout counts as offline; a fast answer recovers", Category = "Timing")]
