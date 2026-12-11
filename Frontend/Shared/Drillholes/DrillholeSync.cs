@@ -17,9 +17,6 @@ public sealed class DrillholeSync : IDisposable
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(3);
 
-    /// <summary>Limit for one silent list request.</summary>
-    public static readonly TimeSpan SyncTimeout = TimeSpan.FromSeconds(5);
-
     /// <summary>Limit for the list request of a Refresh click.</summary>
     public static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
 
@@ -295,7 +292,7 @@ public sealed class DrillholeSync : IDisposable
 
         try
         {
-            var result = await api.GetAsync(request.Token, SyncTimeout);
+            var result = await api.GetAsync(request.Token); // the configured API_TIMEOUT_SECONDS
             await ApplyAsync(result);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)

@@ -12,6 +12,7 @@ public sealed class ApiClient : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient http;
+    private readonly TimeSpan defaultTimeout;
 
     // A backend host that silently drops connections (another network, no VPN) fails after this long instead of after
     // the whole request timeout, so the sidebar and the drillhole lists never wait a minute on a dead address.
@@ -26,7 +27,10 @@ public sealed class ApiClient : IDisposable
             })
             : new HttpClient(handler);
         http.BaseAddress = new Uri(settings.BaseUrl);
-        http.Timeout = settings.RequestTimeout;
+        // Each request carries its own limit (WithTimeoutAsync). HttpClient.Timeout would cap every request at the
+        // default, so a longer limit asked for by a caller (Refresh, Data Viewer, upload) could never take effect.
+        http.Timeout = Timeout.InfiniteTimeSpan;
+        defaultTimeout = settings.RequestTimeout;
         BaseUrl = settings.BaseUrl;
     }
 
@@ -36,17 +40,17 @@ public sealed class ApiClient : IDisposable
     public event Action<bool>? Reached;
 
     /// <param name="showProblemDetail">Show the endpoint's user-facing ProblemDetails text instead of "Backend error &lt;status&gt;".</param>
-    /// <param name="timeout">A shorter limit for this request only; elapsing counts as "did not respond in time".</param>
+    /// <param name="timeout">The limit for this request (default API_TIMEOUT_SECONDS); elapsing counts as "did not respond in time".</param>
     public Task<ApiResult<T>> GetAsync<T>(string path, CancellationToken cancellationToken, bool showProblemDetail = false, TimeSpan? timeout = null) =>
-        timeout is { } limit
-            ? WithTimeoutAsync(token => SendAsync<T>(t => http.GetAsync(path, t), showProblemDetail, token), limit, cancellationToken)
-            : SendAsync<T>(token => http.GetAsync(path, token), showProblemDetail, cancellationToken);
+        WithTimeoutAsync(token => SendAsync<T>(t => http.GetAsync(path, t), showProblemDetail, token), timeout ?? defaultTimeout, cancellationToken);
 
     // POST errors carry user-facing ProblemDetails (validation/duplicate messages), so they are shown as-is.
-    public Task<ApiResult<T>> PostAsync<T>(string path, object body, CancellationToken cancellationToken) =>
-        SendAsync<T>(token => http.PostAsJsonAsync(path, body, Json, token), showProblemDetail: true, cancellationToken);
+    /// <param name="timeout">The limit for this request (default API_TIMEOUT_SECONDS).</param>
+    public Task<ApiResult<T>> PostAsync<T>(string path, object body, CancellationToken cancellationToken, TimeSpan? timeout = null) =>
+        WithTimeoutAsync(token => SendAsync<T>(t => http.PostAsJsonAsync(path, body, Json, t), showProblemDetail: true, token),
+            timeout ?? defaultTimeout, cancellationToken);
 
-    // Cancelled by the caller: throws as usual. Cancelled by the limit: an Unreachable result, like HttpClient.Timeout.
+    // Cancelled by the caller: throws as usual. Cancelled by the limit: an Unreachable result.
     private async Task<ApiResult<T>> WithTimeoutAsync<T>(
         Func<CancellationToken, Task<ApiResult<T>>> request, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -79,7 +83,7 @@ public sealed class ApiClient : IDisposable
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         {
-            // Refused connection, network failure, or HttpClient.Timeout elapsing (TaskCanceledException).
+            // Refused connection, network failure, or the connect timeout elapsing (TaskCanceledException).
             Reached?.Invoke(false);
             return ApiResult<T>.Failed(ApiStatus.Unreachable, error is TaskCanceledException ? "Backend did not respond in time." : "Backend is offline.");
         }
@@ -142,10 +146,13 @@ public sealed class ApiClient : IDisposable
     // HEAD to the base URL: any HTTP answer, even 404/405, counts as reachable.
     public async Task<bool> ProbeAsync(CancellationToken cancellationToken)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(defaultTimeout);
+
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Head, "");
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

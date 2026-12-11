@@ -23,7 +23,7 @@ public static class UploadIntegrationTests
         using var api = new ApiClient(new ApiSettings(backend.BaseUrl, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5)));
         var toasts = new ToastService();
         var dialogs = new FakeDialogs { CsvFile = file };
-        var vm = new UploadDataViewModel(new MeasurementUploadClient(api), dialogs, toasts);
+        var vm = new UploadDataViewModel(new MeasurementUploadClient(api, TimeSpan.FromSeconds(1)), dialogs, toasts);
 
         vm.ImportCommand.Execute(null);
         await Assert.Eventually(() => vm.Results.Count == 3, "imported");

@@ -1,6 +1,9 @@
+using System.Diagnostics;
+using Frontend.Api.Measurements;
+
 namespace Ct007.Tests.FrontendTests;
 
-/// <summary>FE-001…FE-008: API client results, settings and the backend connection monitor.</summary>
+/// <summary>FE-001…FE-008, FE-050: API client results, time limits, settings and the backend connection monitor.</summary>
 public static class ApiClientTests
 {
     private static (ApiClient Api, List<bool> Reached) Client(StubBackend backend, double timeoutSeconds = 5)
@@ -62,6 +65,30 @@ public static class ApiClientTests
         Assert.Equal(ApiStatus.Unreachable, timedOut.Status, "timeout: status");
         Assert.Contains("did not respond in time", timedOut.Error, "timeout: message");
         Assert.Sequence(new[] { false }, slowReached, "timeout: Reached events");
+    }
+
+    [Test("FE-050", "A longer per-request limit is honoured (GET and POST); the default limit still applies, also to the probe", Category = "Timing")]
+    public static async Task PerRequestTimeout()
+    {
+        var slow = new StubBackend { DrillholesDelay = TimeSpan.FromSeconds(1.5), HoldProbe = new TaskCompletionSource() };
+        var (api, _) = Client(slow, timeoutSeconds: 1);
+        using var __ = api;
+
+        var byDefault = await new DrillholesClient(api).GetAsync(CancellationToken.None);
+        Assert.Equal(ApiStatus.Unreachable, byDefault.Status, "default limit (1 s): timed out");
+
+        var longer = await new DrillholesClient(api).GetAsync(CancellationToken.None, TimeSpan.FromSeconds(5));
+        Assert.Equal(ApiStatus.Ok, longer.Status, "GET with a 5 s limit waits for the 1.5 s answer");
+
+        var post = await api.PostAsync<IReadOnlyList<DrillholeResponse>>(DrillholesClient.Path, new { }, CancellationToken.None,
+            TimeSpan.FromSeconds(5));
+        Assert.Equal(ApiStatus.Ok, post.Status, "POST with a 5 s limit waits for the 1.5 s answer");
+
+        var started = Stopwatch.StartNew();
+        Assert.False(await api.ProbeAsync(CancellationToken.None), "a probe that never answers fails");
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), $"probe bounded by the default limit ({started.Elapsed.TotalSeconds:0.0} s)");
+
+        Assert.True(MeasurementUploadClient.DefaultTimeout >= TimeSpan.FromSeconds(60), "uploads get at least 60 s");
     }
 
     [Test("FE-004", "Malformed or unexpected payloads map to InvalidResponse")]
